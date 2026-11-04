@@ -180,6 +180,29 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     color: CORES_PDF.texto,
   },
+  // Índice injetado (fallback para planos gerados antes da Entrega 6).
+  toc: {
+    marginTop: 4,
+    marginBottom: 18,
+    padding: 12,
+    backgroundColor: CORES_PDF.azulFundo,
+    borderLeftWidth: 3,
+    borderLeftColor: CORES_PDF.ambar,
+  },
+  tocTitle: {
+    marginBottom: 8,
+    fontSize: 12,
+    fontWeight: 700,
+    color: CORES_PDF.textoForte,
+  },
+  tocItem: {
+    marginBottom: 3,
+    fontSize: 8.5,
+    color: CORES_PDF.texto,
+  },
+  tocSubItem: {
+    marginLeft: 12,
+  },
   // Tabelas: padrão azul com detalhes em mostarda (Entrega 5).
   table: {
     marginTop: 6,
@@ -296,8 +319,35 @@ function MarkdownTable({ block }: { block: Extract<PdfBlock, { type: "table" }> 
   )
 }
 
-// Entrega 6: o índice não é mais injetado aqui; ele faz parte do markdown gerado e é editável.
+/** O markdown já traz o próprio índice (planos gerados a partir da Entrega 6). */
+export function markdownTemIndice(blocks: PdfBlock[]) {
+  return blocks.some((block) => block.type === "h2" && /^índice$/i.test(block.text.trim()))
+}
+
+/** Títulos do índice a injetar no render, ou null quando o markdown já tem o seu. */
+export function indiceInjetado(blocks: PdfBlock[]) {
+  if (markdownTemIndice(blocks)) return null
+  return blocks.filter((block): block is PdfBlock & { type: "h2" | "h3"; text: string } => block.type === "h2" || block.type === "h3")
+}
+
+function TableOfContents({ headings }: { headings: (PdfBlock & { type: "h2" | "h3"; text: string })[] }) {
+  return (
+    <View style={styles.toc}>
+      <Text style={styles.tocTitle} minPresenceAhead={30}>Índice</Text>
+      {headings.map((heading, index) => (
+        <Text key={index} wrap={false} style={heading.type === "h3" ? [styles.tocItem, styles.tocSubItem] : styles.tocItem}>
+          {heading.text}
+        </Text>
+      ))}
+    </View>
+  )
+}
+
+// Entrega 6: planos novos trazem o índice no markdown (editável). Planos antigos não têm;
+// para eles o índice é injetado no render, como antes. Nunca os dois: evita índice duplicado.
 export function MarkdownPdfBlocks({ blocks }: { blocks: PdfBlock[] }) {
+  const indice = indiceInjetado(blocks)
+  const firstTitleIndex = blocks.findIndex((block) => block.type === "h1")
   const presenceAhead = (index: number) => {
     const next = blocks[index + 1]
     const height = next ? compactHeight(next) : 0
@@ -307,7 +357,10 @@ export function MarkdownPdfBlocks({ blocks }: { blocks: PdfBlock[] }) {
     switch (block.type) {
       case "h1":
         return (
-          <Text key={index} style={styles.h1} minPresenceAhead={50}>{block.text}</Text>
+          <View key={index}>
+            <Text style={styles.h1} minPresenceAhead={50}>{block.text}</Text>
+            {indice && index === firstTitleIndex && <TableOfContents headings={indice} />}
+          </View>
         )
       case "h2":
         return (

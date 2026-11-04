@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import test from "node:test"
 import { htmlParaMarkdown } from "./html-para-markdown"
-import { CORES_PDF, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
+import { CORES_PDF, indiceInjetado, markdownTemIndice, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
 import { inserirIndice, montarIndice } from "./plano-apc-indice"
 import { renderPlanoApcPdf } from "./plano-apc-pdf"
 
@@ -42,11 +42,36 @@ test("índice: regenerar não duplica e acompanha títulos editados", () => {
   assert.doesNotMatch(montarIndice(de_novo), /Índice\*\*/)
 })
 
-test("PDF: o índice não é mais injetado na renderização", async () => {
-  const fonte = await readFile(path.join(process.cwd(), "lib", "markdown-pdf.tsx"), "utf8")
-  assert.doesNotMatch(fonte, /TableOfContents|tocBlocks/)
-  const blocos = parseMarkdownToPdfBlocks("# Título\n\nTexto")
-  assert.deepEqual(blocos.map((b) => b.type), ["h1", "p"])
+// Plano gerado antes da Entrega 6: sem "## Índice" no markdown.
+const PLANO_ANTIGO = PLANO
+
+test("PDF, plano antigo sem índice: o índice é injetado no render (fallback)", async () => {
+  const blocos = parseMarkdownToPdfBlocks(PLANO_ANTIGO)
+  assert.equal(markdownTemIndice(blocos), false)
+  assert.deepEqual(indiceInjetado(blocos)?.map((b) => b.text), [
+    "1. Sumário Executivo",
+    "3. Gargalos",
+    "3.1. Funil sem registro",
+    "8. Execução do Plano",
+    "8.1. Ações Imediatas",
+  ])
+  const pdf = await renderPlanoApcPdf(PLANO_ANTIGO, "Plano antigo")
+  assert.equal(pdf.subarray(0, 4).toString(), "%PDF")
+})
+
+test("PDF, plano novo com índice no markdown: nada é injetado (sem duplicar)", async () => {
+  const novo = inserirIndice(PLANO)
+  const blocos = parseMarkdownToPdfBlocks(novo)
+  assert.equal(markdownTemIndice(blocos), true)
+  assert.equal(indiceInjetado(blocos), null)
+  assert.equal(blocos.filter((b) => b.type === "h2" && b.text === "Índice").length, 1)
+  const pdf = await renderPlanoApcPdf(novo, "Plano novo")
+  assert.equal(pdf.subarray(0, 4).toString(), "%PDF")
+})
+
+test("PDF: título 'Índice' é reconhecido sem diferenciar caixa", () => {
+  assert.equal(markdownTemIndice(parseMarkdownToPdfBlocks("# T\n\n## ÍNDICE\n\n- a")), true)
+  assert.equal(markdownTemIndice(parseMarkdownToPdfBlocks("# T\n\n### Índice\n\n- a")), false, "só h2 conta")
 })
 
 // --- Colar com formatação -------------------------------------------------------------------
