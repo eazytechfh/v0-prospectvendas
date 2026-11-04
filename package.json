@@ -7,6 +7,7 @@
     "dev": "next dev",
     "test": "tsx --test lib/*.test.ts",
     "import:legacy-servicos": "tsx scripts/legacy-import/import-apc-servicos.ts",
+    "dry-run:plano-apc": "tsx scripts/plano-apc-dry-run.ts",
     "lint": "eslint .",
     "start": "next start"
   },
