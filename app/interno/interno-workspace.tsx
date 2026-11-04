@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { createBrowserClient } from "@supabase/ssr"
 import {
   ArrowRight,
+  Activity,
   Bell,
   Building2,
   CalendarDays,
@@ -39,11 +40,49 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { FormSubmission } from "@/lib/form-submissions"
 import { cn } from "@/lib/utils"
 
-type Block = "servicos" | "contabilidade" | "diretoria" | "equipe_comercial"
-type FilterableBlock = Block
+type Block = "servicos" | "contabilidade" | "diretoria" | "equipe_comercial" | "logs"
+type FilterableBlock = Exclude<Block, "logs">
 type SubmissionFilters = { company: string; dateFrom: string; dateTo: string }
 const submissionsPerPage = 5
+const activityLogsPerPage = 10
 const emptyFilters: SubmissionFilters = { company: "", dateFrom: "", dateTo: "" }
+
+type ActivityLog = {
+  id: string
+  created_at: string | null
+  action: string
+  submission_id: string | null
+  company_name: string | null
+  form_type: string | null
+  details: Record<string, unknown> | null
+  tokens_used: number | null
+  error: string | null
+}
+
+type ActivityLogFilters = {
+  dateFrom: string
+  dateTo: string
+  company: string
+  formType: "" | "apc_servicos" | "apc_contabilidade"
+  onlyErrors: boolean
+}
+
+const emptyActivityLogFilters: ActivityLogFilters = {
+  dateFrom: "",
+  dateTo: "",
+  company: "",
+  formType: "",
+  onlyErrors: false,
+}
+
+function startOfSaoPauloDay(date: string) {
+  return new Date(`${date}T00:00:00-03:00`).toISOString()
+}
+
+function nextDay(date: string) {
+  const [year, month, day] = date.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+}
 
 const formTypeLabels: Record<FormSubmission["form_type"], string> = {
   apc_servicos: "APC Serviços",
@@ -76,6 +115,12 @@ const blocks = [
     title: "Entrevista Equipe Comercial",
     description: "Entrevistas por colaborador",
     icon: Users,
+  },
+  {
+    id: "logs" as const,
+    title: "Logs de Atividade",
+    description: "Histórico de operações",
+    icon: Activity,
   },
 ]
 
@@ -216,14 +261,18 @@ function SubmissionDetail({
     link.remove()
   }
 
-  const generatePlanoApc = async (downloadAfterGeneration = false) => {
+  const generatePlanoApc = async (downloadAfterGeneration = false, regeneration = false) => {
     if (!submission || isGeneratingPlano) return
 
     setIsGeneratingPlano(true)
     setPlanoError("")
 
     try {
-      const response = await fetch(`/api/plano-apc/${submission.id}`, { method: "POST" })
+      const response = await fetch(`/api/plano-apc/${submission.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ regeneration }),
+      })
       const data = (await response.json().catch(() => ({}))) as {
         error?: string
         generatedAt?: string
@@ -612,7 +661,7 @@ function SubmissionDetail({
             <AlertDialogAction
               onClick={(event) => {
                 event.preventDefault()
-                void generatePlanoApc(true)
+                void generatePlanoApc(true, true)
               }}
               disabled={isGeneratingPlano}
               className="bg-amber-500 text-slate-950 hover:bg-amber-400"
@@ -674,38 +723,44 @@ function SubmissionList({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70">
-      {submissions.map((submission) => (
-        <button
-          key={submission.id}
-          type="button"
-          onClick={() => onSelect(submission)}
-          className="group flex w-full items-center gap-4 border-b border-slate-800 px-5 py-4 text-left transition-colors last:border-b-0 hover:bg-slate-800/80"
-        >
-          <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", submission.read ? "bg-slate-600" : "bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.5)]")} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-white group-hover:text-amber-300">{submissionListName(submission)}</span>
-            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-              <span>{formatDate(submission.created_at)}</span>
-              <span className={submission.read ? "text-slate-500" : "font-medium text-amber-400"}>
-                {submission.read ? "Lido" : "Não lido"}
+      {submissions.map((submission) => {
+        const planoRealizado = Boolean(
+          submission.plano_apc_generated_at || submission.plano_apc_markdown || submission.plano_apc_downloaded_at,
+        )
+
+        return (
+          <button
+            key={submission.id}
+            type="button"
+            onClick={() => onSelect(submission)}
+            className="group flex w-full items-center gap-4 border-b border-slate-800 px-5 py-4 text-left transition-colors last:border-b-0 hover:bg-slate-800/80"
+          >
+            <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", submission.read ? "bg-slate-600" : "bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.5)]")} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-white group-hover:text-amber-300">{submissionListName(submission)}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                <span>{formatDate(submission.created_at)}</span>
+                <span className={submission.read ? "text-slate-500" : "font-medium text-amber-400"}>
+                  {submission.read ? "Lido" : "Não lido"}
+                </span>
               </span>
             </span>
-          </span>
-          {(submission.form_type === "apc_servicos" || submission.form_type === "apc_contabilidade") && (
-            <span
-              className={cn(
-                "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold",
-                submission.plano_apc_downloaded_at
-                  ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-                  : "border-slate-700 bg-slate-800/70 text-slate-400",
-              )}
-            >
-              {submission.plano_apc_downloaded_at ? "Plano realizado" : "Plano pendente"}
-            </span>
-          )}
-          <span className="text-xl text-slate-600 transition-transform group-hover:translate-x-1 group-hover:text-amber-400">→</span>
-        </button>
-      ))}
+            {(submission.form_type === "apc_servicos" || submission.form_type === "apc_contabilidade") && (
+              <span
+                className={cn(
+                  "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold",
+                  planoRealizado
+                    ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                    : "border-slate-700 bg-slate-800/70 text-slate-400",
+                )}
+              >
+                {planoRealizado ? "Plano realizado" : "Plano pendente"}
+              </span>
+            )}
+            <span className="text-xl text-slate-600 transition-transform group-hover:translate-x-1 group-hover:text-amber-400">→</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -731,6 +786,12 @@ export function InternoWorkspace({
   const [contabilidadePage, setContabilidadePage] = useState(1)
   const [diretoriaPage, setDiretoriaPage] = useState(1)
   const [equipeComercialPage, setEquipeComercialPage] = useState(1)
+  const [activityLogsPage, setActivityLogsPage] = useState(1)
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([])
+  const [activityLogsCount, setActivityLogsCount] = useState(0)
+  const [isLoadingActivityLogs, setIsLoadingActivityLogs] = useState(false)
+  const [activityLogsError, setActivityLogsError] = useState("")
+  const [activityLogFilters, setActivityLogFilters] = useState<ActivityLogFilters>({ ...emptyActivityLogFilters })
   const [filters, setFilters] = useState<Record<FilterableBlock, SubmissionFilters>>({
     servicos: { ...emptyFilters },
     contabilidade: { ...emptyFilters },
@@ -772,6 +833,53 @@ export function InternoWorkspace({
     const lastPage = Math.max(1, Math.ceil(equipeComercial.length / submissionsPerPage))
     setEquipeComercialPage((current) => Math.min(current, lastPage))
   }, [equipeComercial.length])
+
+  useEffect(() => {
+    if (activeBlock !== "logs") return
+
+    let cancelled = false
+    const loadActivityLogs = async () => {
+      setIsLoadingActivityLogs(true)
+      setActivityLogsError("")
+      const start = (activityLogsPage - 1) * activityLogsPerPage
+      let query = supabase
+        .from("activity_logs")
+        .select("id,created_at,action,submission_id,company_name,form_type,details,tokens_used,error", { count: "exact" })
+        .order("created_at", { ascending: false })
+
+      if (activityLogFilters.dateFrom) {
+        query = query.gte("created_at", startOfSaoPauloDay(activityLogFilters.dateFrom))
+      }
+      if (activityLogFilters.dateTo) {
+        query = query.lt("created_at", startOfSaoPauloDay(nextDay(activityLogFilters.dateTo)))
+      }
+      if (activityLogFilters.company.trim()) {
+        query = query.ilike("company_name", `%${activityLogFilters.company.trim()}%`)
+      }
+      if (activityLogFilters.formType) {
+        query = query.eq("form_type", activityLogFilters.formType)
+      }
+      if (activityLogFilters.onlyErrors) {
+        query = query.not("error", "is", null)
+      }
+
+      const { data, error, count } = await query.range(start, start + activityLogsPerPage - 1)
+
+      if (cancelled) return
+      if (error) {
+        setActivityLogsError("Não foi possível carregar os logs de atividade.")
+      } else {
+        setActivityLogs(data as ActivityLog[])
+        setActivityLogsCount(count ?? 0)
+      }
+      setIsLoadingActivityLogs(false)
+    }
+
+    void loadActivityLogs()
+    return () => {
+      cancelled = true
+    }
+  }, [activeBlock, activityLogFilters, activityLogsPage, supabase])
 
   useEffect(() => {
     const channel = supabase
@@ -885,8 +993,10 @@ export function InternoWorkspace({
   const blockSubmissions = activeBlock === "servicos" ? servicos
       : activeBlock === "contabilidade" ? contabilidade
         : activeBlock === "diretoria" ? diretoria
-          : equipeComercial
-  const activeFilters = filters[activeBlock]
+          : activeBlock === "equipe_comercial" ? equipeComercial
+            : []
+  const filterBlock: FilterableBlock | null = activeBlock === "logs" ? null : activeBlock
+  const activeFilters = filterBlock ? filters[filterBlock] : emptyFilters
   const hasActiveFilters = Boolean(activeFilters.company || activeFilters.dateFrom || activeFilters.dateTo)
   const filteredSubmissions = blockSubmissions.filter((submission) => {
     const companyMatches = companyName(submission)
@@ -936,7 +1046,24 @@ export function InternoWorkspace({
   }, [activeBlock, filteredSubmissions.length, setCurrentPage, totalPages])
 
   const activeConfig = blocks.find((block) => block.id === activeBlock) ?? blocks[0]
-  const filterBlock: FilterableBlock = activeBlock
+  const activityLogsTotalPages = Math.max(1, Math.ceil(activityLogsCount / activityLogsPerPage))
+  const hasActivityLogFilters = Boolean(
+    activityLogFilters.dateFrom || activityLogFilters.dateTo || activityLogFilters.company.trim()
+    || activityLogFilters.formType || activityLogFilters.onlyErrors,
+  )
+
+  const updateActivityLogFilter = <Key extends keyof ActivityLogFilters>(
+    key: Key,
+    value: ActivityLogFilters[Key],
+  ) => {
+    setActivityLogFilters((current) => ({ ...current, [key]: value }))
+    setActivityLogsPage(1)
+  }
+
+  const clearActivityLogFilters = () => {
+    setActivityLogFilters({ ...emptyActivityLogFilters })
+    setActivityLogsPage(1)
+  }
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -1023,11 +1150,13 @@ export function InternoWorkspace({
         <section className="min-w-0">
           <div className="mb-6 flex flex-col gap-2 border-b border-slate-800 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-amber-400">Arquivo de formulários</p>
+              <p className="text-sm font-medium text-amber-400">{activeBlock === "logs" ? "Histórico do sistema" : "Arquivo de formulários"}</p>
               <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">{activeConfig.title}</h1>
             </div>
             <p className="text-sm text-slate-500">
-              {filteredSubmissions.length} {filteredSubmissions.length === 1 ? "registro" : "registros"}
+              {activeBlock === "logs" ? activityLogsCount : filteredSubmissions.length} {activeBlock === "logs"
+                ? activityLogsCount === 1 ? "registro" : "registros"
+                : filteredSubmissions.length === 1 ? "registro" : "registros"}
             </p>
           </div>
 
@@ -1086,36 +1215,179 @@ export function InternoWorkspace({
             </div>
           )}
 
-          <SubmissionList
-            submissions={visibleSubmissions}
-            onSelect={setSelectedSubmission}
-            emptyMessage={hasActiveFilters ? "Nenhum formulário encontrado com esses filtros." : undefined}
-          />
-
-          {filteredSubmissions.length > 0 && (
-            <div className="mt-5 flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 sm:flex-row">
-              <p className="text-sm text-slate-400">Página {currentPage} de {totalPages}</p>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
-                  className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
-                >
-                  Anterior
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
-                  className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
-                >
-                  Próxima
-                </Button>
+          {activeBlock === "logs" ? (
+            <>
+              <div className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(200px,1.4fr)_minmax(190px,1fr)_auto] xl:items-end">
+                  <div className="space-y-2">
+                    <label htmlFor="activity-log-date-from" className="text-xs font-medium uppercase tracking-wide text-slate-400">Data inicial</label>
+                    <Input
+                      id="activity-log-date-from"
+                      type="date"
+                      value={activityLogFilters.dateFrom}
+                      max={activityLogFilters.dateTo || undefined}
+                      onChange={(event) => updateActivityLogFilter("dateFrom", event.target.value)}
+                      className="border-slate-700 bg-slate-950 text-white [color-scheme:dark]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="activity-log-date-to" className="text-xs font-medium uppercase tracking-wide text-slate-400">Data final</label>
+                    <Input
+                      id="activity-log-date-to"
+                      type="date"
+                      value={activityLogFilters.dateTo}
+                      min={activityLogFilters.dateFrom || undefined}
+                      onChange={(event) => updateActivityLogFilter("dateTo", event.target.value)}
+                      className="border-slate-700 bg-slate-950 text-white [color-scheme:dark]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="activity-log-company" className="text-xs font-medium uppercase tracking-wide text-slate-400">Empresa</label>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                      <Input
+                        id="activity-log-company"
+                        type="text"
+                        value={activityLogFilters.company}
+                        onChange={(event) => updateActivityLogFilter("company", event.target.value)}
+                        placeholder="Buscar empresa"
+                        className="border-slate-700 bg-slate-950 pl-9 text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="activity-log-form-type" className="text-xs font-medium uppercase tracking-wide text-slate-400">Formulário</label>
+                    <select
+                      id="activity-log-form-type"
+                      value={activityLogFilters.formType}
+                      onChange={(event) => updateActivityLogFilter("formType", event.target.value as ActivityLogFilters["formType"])}
+                      className="h-9 w-full rounded-md border border-slate-700 bg-slate-950 px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                    >
+                      <option value="">Todos</option>
+                      <option value="apc_servicos">APC Serviços</option>
+                      <option value="apc_contabilidade">APC Contabilidade</option>
+                    </select>
+                  </div>
+                  <div className="flex min-h-9 items-center gap-2">
+                    <input
+                      id="activity-log-errors-only"
+                      type="checkbox"
+                      checked={activityLogFilters.onlyErrors}
+                      onChange={(event) => updateActivityLogFilter("onlyErrors", event.target.checked)}
+                      className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-amber-400"
+                    />
+                    <label htmlFor="activity-log-errors-only" className="text-sm text-slate-300">Apenas erros</label>
+                  </div>
+                  {hasActivityLogFilters && (
+                    <div className="sm:col-span-2 xl:col-span-5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={clearActivityLogFilters}
+                        className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
+                      >
+                        Limpar filtros
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+              <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+                {isLoadingActivityLogs ? (
+                  <p className="px-5 py-12 text-center text-sm text-slate-400">Carregando logs...</p>
+                ) : activityLogsError ? (
+                  <p role="alert" className="px-5 py-12 text-center text-sm text-red-400">{activityLogsError}</p>
+                ) : activityLogs.length === 0 ? (
+                  <p className="px-5 py-12 text-center text-sm text-slate-400">Nenhuma atividade registrada.</p>
+                ) : (
+                  <table className="w-full min-w-[900px] text-left text-sm">
+                    <thead className="border-b border-slate-800 bg-slate-950/70 text-xs uppercase text-slate-400">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Data/hora</th>
+                        <th className="px-4 py-3 font-medium">Empresa</th>
+                        <th className="px-4 py-3 font-medium">Formulário</th>
+                        <th className="px-4 py-3 font-medium">Ação</th>
+                        <th className="px-4 py-3 font-medium">Tokens</th>
+                        <th className="px-4 py-3 font-medium">Erro</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {activityLogs.map((log) => (
+                        <tr key={log.id} className="align-top text-slate-300">
+                          <td className="whitespace-nowrap px-4 py-3">{log.created_at ? formatDate(log.created_at) : "—"}</td>
+                          <td className="max-w-48 truncate px-4 py-3" title={log.company_name ?? undefined}>{log.company_name || "—"}</td>
+                          <td className="px-4 py-3">{log.form_type && log.form_type in formTypeLabels
+                            ? formTypeLabels[log.form_type as FormSubmission["form_type"]]
+                            : log.form_type || "—"}</td>
+                          <td className="px-4 py-3">{log.action}</td>
+                          <td className="whitespace-nowrap px-4 py-3">{log.tokens_used?.toLocaleString("pt-BR") ?? "—"}</td>
+                          <td className={cn("max-w-72 whitespace-pre-wrap px-4 py-3", log.error ? "text-red-400" : "text-slate-500")}>{log.error || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              {activityLogsCount > 0 && (
+                <div className="mt-5 flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 sm:flex-row">
+                  <p className="text-sm text-slate-400">Página {activityLogsPage} de {activityLogsTotalPages}</p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={activityLogsPage === 1 || isLoadingActivityLogs}
+                      onClick={() => setActivityLogsPage((page) => page - 1)}
+                      className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
+                    >
+                      Anterior
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={activityLogsPage === activityLogsTotalPages || isLoadingActivityLogs}
+                      onClick={() => setActivityLogsPage((page) => page + 1)}
+                      className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <SubmissionList
+                submissions={visibleSubmissions}
+                onSelect={setSelectedSubmission}
+                emptyMessage={hasActiveFilters ? "Nenhum formulário encontrado com esses filtros." : undefined}
+              />
+
+              {filteredSubmissions.length > 0 && (
+                <div className="mt-5 flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 sm:flex-row">
+                  <p className="text-sm text-slate-400">Página {currentPage} de {totalPages}</p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage((page) => page - 1)}
+                      className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
+                    >
+                      Anterior
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={currentPage === totalPages}
+                      onClick={() => setCurrentPage((page) => page + 1)}
+                      className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white"
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>
