@@ -29,11 +29,13 @@ export type ResultadoGeracaoPlano =
       tokensUsed: number
       tentativas: number
       violacoesPrimeiraTentativa: ViolacaoGuarda[]
+      /** Avisos da guarda (repetição) do texto publicado: só para o activity_log. */
+      avisos: ViolacaoGuarda[]
       acoes: AcaoApc[]
       /** O bloco veio ausente/inválido e as ações vieram da chamada curta. */
       acoesRecuperadas: string | null
     }
-  | { ok: false; markdown: string; tokensUsed: number; tentativas: number; violacoes: ViolacaoGuarda[] }
+  | { ok: false; markdown: string; tokensUsed: number; tentativas: number; violacoes: ViolacaoGuarda[]; avisos: ViolacaoGuarda[] }
 
 export const MAX_TENTATIVAS_PLANO = 2
 
@@ -50,6 +52,7 @@ export async function gerarPlanoComGuarda(entrada: {
   let tokensUsed = 0
   let violacoesAnteriores: ViolacaoGuarda[] = []
   let primeira: ViolacaoGuarda[] = []
+  let avisos: ViolacaoGuarda[] = []
   let texto = ""
 
   for (let tentativa = 1; tentativa <= MAX_TENTATIVAS_PLANO; tentativa += 1) {
@@ -68,6 +71,8 @@ export async function gerarPlanoComGuarda(entrada: {
 
     const guarda = verificarPlanoApc(texto, { ficha: entrada.envelope.ficha, avaliacao: entrada.avaliacao, anosPermitidos: prompt.anosPermitidos })
     if (tentativa === 1) primeira = guarda.violacoes
+    // Avisos (repetição) não reprovam nem regeneram.
+    avisos = guarda.avisos
     if (!guarda.ok) {
       violacoesAnteriores = guarda.violacoes
       continue
@@ -98,10 +103,11 @@ export async function gerarPlanoComGuarda(entrada: {
       tokensUsed,
       tentativas: tentativa,
       violacoesPrimeiraTentativa: primeira,
+      avisos,
       acoes,
       acoesRecuperadas,
     }
   }
 
-  return { ok: false, markdown: texto, tokensUsed, tentativas: MAX_TENTATIVAS_PLANO, violacoes: violacoesAnteriores }
+  return { ok: false, markdown: texto, tokensUsed, tentativas: MAX_TENTATIVAS_PLANO, violacoes: violacoesAnteriores, avisos }
 }

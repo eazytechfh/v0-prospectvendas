@@ -6,12 +6,26 @@ import { TERMOS_PROIBIDOS_PLANO_APC } from "./plano-apc-prompt"
 import { CAMPOS_NUMERICOS_APC, type Campo, type CampoFichaApc, type FichaApc, type MetaCrescimentoApc } from "./plano-apc-types"
 
 export type ViolacaoGuarda = {
-  tipo: "valor_reais" | "ano" | "candidato" | "repeticao" | "termo_proibido" | "mes"
+  tipo: "valor_reais" | "ano" | "candidato" | "repeticao" | "termo_proibido" | "mes" | "investimento"
   trecho: string
   mensagem: string
 }
 
-export type ResultadoGuarda = { ok: boolean; violacoes: ViolacaoGuarda[] }
+/**
+ * `violacoes` reprovam a publicação e disparam a regeneração. `avisos` (repetição de número)
+ * só vão para o activity_log: repetir o número central 3 a 5 vezes num relatório longo é normal.
+ */
+export type ResultadoGuarda = { ok: boolean; violacoes: ViolacaoGuarda[]; avisos: ViolacaoGuarda[] }
+
+/**
+ * Termos de dinheiro gasto: bloqueiam quando vêm com cifra ou percentual na mesma frase.
+ * "Orçamento" fica de fora: em vendas é a proposta enviada ao cliente ("30% dos orçamentos
+ * viram venda", "área de orçamento" na Blumen). "Orçamento de R$ X" já cai na regra do R$.
+ */
+const TERMO_INVESTIMENTO = /\b(investimentos?|investir|aportes?|mensalidades?|verbas?)\b/i
+/** Verba ou orçamento de mídia/anúncios bloqueia mesmo sem número. */
+const VERBA_MIDIA = /\b(?:verbas?|or[çc]amentos?)\s+(?:de|para|em|com)\s+(?:m[íi]dia|an[úu]ncios?|tr[áa]fego|publicidade|marketing|impulsionamento)/i
+const NUMERO_DE_DINHEIRO = /R\$\s?\d|\b\d+(?:[.,]\d+)?\s*(?:%|por cento|mil\b|milh)/i
 
 function semAcento(texto: string) {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
@@ -122,9 +136,22 @@ export function verificarPlanoApc(
     }
   }
 
+  // Aviso, não bloqueio: não reprova, não regenera; só registra.
+  const avisos: ViolacaoGuarda[] = []
   for (const valor of canonicos.distintivos) {
     const vezes = contarOcorrencias(corpo, valor)
-    if (vezes > 2) violacoes.push({ tipo: "repeticao", trecho: valor, mensagem: `"${valor}" aparece ${vezes} vezes (máximo 2).` })
+    if (vezes > 2) avisos.push({ tipo: "repeticao", trecho: valor, mensagem: `"${valor}" aparece ${vezes} vezes.` })
+  }
+
+  // Valor de investimento ou verba: a frase fala de dinheiro gasto e tem cifra/percentual,
+  // ou fala de verba de mídia/anúncios com ou sem número.
+  for (const frase of corpo.split(/(?<=[.!?;])\s+|\n+/)) {
+    const midia = frase.match(VERBA_MIDIA)
+    const termo = frase.match(TERMO_INVESTIMENTO)
+    if (midia || (termo && NUMERO_DE_DINHEIRO.test(frase))) {
+      const trecho = frase.trim().slice(0, 160)
+      violacoes.push({ tipo: "investimento", trecho, mensagem: `Valor de investimento ou verba no texto: "${trecho}".` })
+    }
   }
 
   // O LLM nunca escreve nome de mês: o calendário é rotulado pelo código. Com acento,
@@ -139,5 +166,5 @@ export function verificarPlanoApc(
     if (regex.test(normalizado)) violacoes.push({ tipo: "termo_proibido", trecho: termo, mensagem: `Termo proibido: "${termo}".` })
   }
 
-  return { ok: violacoes.length === 0, violacoes }
+  return { ok: violacoes.length === 0, violacoes, avisos }
 }

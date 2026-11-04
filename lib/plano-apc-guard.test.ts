@@ -125,9 +125,33 @@ test("guarda: valorCandidato no texto", () => {
   assert.ok(r.violacoes.some((v) => v.tipo === "candidato" && v.trecho === "R$ 120,00"))
 })
 
-test("guarda: número canônico mais de 2 vezes (títulos não contam)", () => {
+test("guarda: repetição de número é AVISO, não reprova (títulos não contam)", () => {
   const r = guardaBlumen("R$ 4.000.000,00. De novo R$ 4.000.000,00. E outra vez R$ 4.000.000,00.\n### 30% no título não conta 30%")
-  assert.deepEqual(r.violacoes.map((v) => [v.tipo, v.trecho]), [["repeticao", "R$ 4.000.000,00"]])
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.violacoes, [])
+  assert.deepEqual(r.avisos.map((v) => [v.tipo, v.trecho]), [["repeticao", "R$ 4.000.000,00"]])
+})
+
+test("guarda: valor de investimento ou verba reprova", () => {
+  for (const texto of [
+    "Recomenda-se destinar 10% do faturamento como verba para a ação.",
+    "Prever investimento de 5% da receita em capacitação.",
+    "Ampliar a verba de mídia nos primeiros 30 dias.",
+    "Definir um orçamento de marketing para a prospecção.",
+  ]) {
+    const r = guardaBlumen(texto)
+    assert.equal(r.ok, false, texto)
+    assert.ok(r.violacoes.some((v) => v.tipo === "investimento"), texto)
+  }
+})
+
+test("guarda: 'orçamento' como proposta ao cliente não é investimento (caso real da Blumen)", () => {
+  for (const texto of [
+    "A Blumen conta com 2 profissionais na área de orçamento e converte 30% dos orçamentos enviados.",
+    "Investir tempo na qualificação antes de enviar a proposta.",
+  ]) {
+    assert.ok(!guardaBlumen(texto).violacoes.some((v) => v.tipo === "investimento"), texto)
+  }
 })
 
 test("guarda: blacklist, sem acento e sem diferenciar caixa", () => {
@@ -171,7 +195,25 @@ test("geração: falha nas duas tentativas não publica", async () => {
   })
   assert.equal(chamadas, 2)
   assert.equal(r.ok, false)
-  assert.deepEqual(!r.ok && r.violacoes.map((v) => v.tipo).sort(), ["mes", "termo_proibido", "valor_reais"])
+  assert.deepEqual(!r.ok && r.violacoes.map((v) => v.tipo).sort(), ["investimento", "mes", "termo_proibido", "valor_reais"])
+})
+
+test("geração: repetição não regenera; publica na 1ª e devolve os avisos", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  let chamadas = 0
+  const repetido = textoComAcoes().replace("Texto.", "Fatura R$ 4.000.000,00. Repito: R$ 4.000.000,00. E R$ 4.000.000,00.")
+  const r = await gerarPlanoComGuarda({
+    submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+    gerar: async () => {
+      chamadas += 1
+      return { text: repetido, tokensUsed: 10 }
+    },
+    extrairAcoes: async () => assert.fail("bloco válido"),
+  })
+  assert.equal(chamadas, 1)
+  assert.ok(r.ok)
+  assert.equal(r.tentativas, 1)
+  assert.deepEqual(r.avisos.map((v) => v.trecho), ["R$ 4.000.000,00"])
 })
 
 test("geração: bloco vira seção 8, sai do texto, e o cronograma começa em Nov 2026", async () => {

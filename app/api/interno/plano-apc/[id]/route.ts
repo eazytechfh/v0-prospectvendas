@@ -94,6 +94,8 @@ export async function POST(
       details: {
         tentativas: resultado.tentativas,
         violacoesPrimeiraTentativa: resultado.violacoesPrimeiraTentativa.map((v) => v.mensagem),
+        // Avisos da guarda (repetição de número): registrados, não bloqueiam.
+        avisosGuarda: resultado.avisos.map((v) => v.mensagem),
         acoes: resultado.acoes,
         acoesRecuperadas: resultado.acoesRecuperadas,
       },
