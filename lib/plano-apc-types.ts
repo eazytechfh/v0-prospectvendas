@@ -99,7 +99,8 @@ export const CAMPOS_FICHA_APC: readonly CampoFichaApc[] = [
 
 /**
  * Campos que, quando existem no formulário e foram respondidos de forma ambígua,
- * bloquearão a geração (bloqueio implementado nas Entregas 2 e 3).
+ * geram alerta bloqueante na avaliação (Entrega 2). A geração não é impedida: o alerta é
+ * registrado no activity_log e o campo vai para o relatório sem cifra.
  *
  * apc_contabilidade inclui `clientesAtivos`: a receita de um escritório contábil é
  * recorrente e vem da carteira (honorários mensais), não das vendas novas do mês.

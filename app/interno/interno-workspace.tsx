@@ -30,7 +30,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { FormSubmission } from "@/lib/form-submissions"
 import { cn } from "@/lib/utils"
 import { htmlParaMarkdown } from "@/lib/html-para-markdown"
-import { FichaConfirmacaoDialog } from "./ficha-confirmacao"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 type Block = "servicos" | "contabilidade" | "diretoria" | "equipe_comercial" | "logs"
 type FilterableBlock = Exclude<Block, "logs">
@@ -162,8 +171,7 @@ function SubmissionDetail({
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
   const [isGeneratingPlano, setIsGeneratingPlano] = useState(false)
-  // Entrega 3: gerar (ou gerar novamente) sempre passa pela confirmação da ficha.
-  const [showFichaConfirmacao, setShowFichaConfirmacao] = useState(false)
+  const [showRegenerateConfirmation, setShowRegenerateConfirmation] = useState(false)
   const [planoError, setPlanoError] = useState("")
   const [showPlanoEditor, setShowPlanoEditor] = useState(false)
   const [planoDraft, setPlanoDraft] = useState("")
@@ -180,7 +188,7 @@ function SubmissionDetail({
   useEffect(() => {
     setPlanoError("")
     setIsGeneratingPlano(false)
-    setShowFichaConfirmacao(false)
+    setShowRegenerateConfirmation(false)
     setShowPlanoEditor(false)
     setPlanoDraft("")
     setIsSavingPlano(false)
@@ -278,11 +286,10 @@ function SubmissionDetail({
 
       onPlanoApcGenerated(submission.id, data.generatedAt ?? new Date().toISOString(), data.markdown)
       if (downloadAfterGeneration) downloadPlanoApc(submission.id)
-      setShowFichaConfirmacao(false)
+      setShowRegenerateConfirmation(false)
     } catch (error) {
       console.error("Falha ao gerar Plano APC:", error)
       setPlanoError(error instanceof Error ? error.message : "Não foi possível gerar o Plano APC.")
-      throw error
     } finally {
       setIsGeneratingPlano(false)
     }
@@ -464,7 +471,7 @@ function SubmissionDetail({
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => setShowFichaConfirmacao(true)}
+                          onClick={() => setShowRegenerateConfirmation(true)}
                           disabled={isGeneratingPlano}
                           className="gap-2 border-amber-500/50 bg-transparent text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 disabled:opacity-70"
                         >
@@ -479,7 +486,7 @@ function SubmissionDetail({
                     ) : (
                       <Button
                         type="button"
-                        onClick={() => setShowFichaConfirmacao(true)}
+                        onClick={() => void generatePlanoApc()}
                         disabled={isGeneratingPlano}
                         className="gap-2 bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-70"
                       >
@@ -661,20 +668,36 @@ function SubmissionDetail({
         </DialogContent>
       </Dialog>
 
-      {submission && (submission.form_type === "apc_servicos" || submission.form_type === "apc_contabilidade") && (
-        <FichaConfirmacaoDialog
-          submissionId={submission.id}
-          companyName={companyName(submission)}
-          open={showFichaConfirmacao}
-          substituiPlanoExistente={Boolean(submission.plano_apc_markdown)}
-          gerando={isGeneratingPlano}
-          onClose={() => setShowFichaConfirmacao(false)}
-          onConfirmada={() => {
-            const regeneracao = Boolean(submission.plano_apc_markdown)
-            return generatePlanoApc(regeneracao, regeneracao)
-          }}
-        />
-      )}
+      <AlertDialog open={showRegenerateConfirmation} onOpenChange={setShowRegenerateConfirmation}>
+        <AlertDialogContent className="border-slate-700 bg-slate-900 text-slate-100">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">Gerar o Plano APC novamente?</AlertDialogTitle>
+            <AlertDialogDescription className="leading-6 text-slate-300">
+              Isso vai substituir o Plano APC atual de {submission ? companyName(submission) : "esta empresa"} e consumir créditos da OpenAI. A geração pode levar de 30 segundos a alguns minutos. Deseja continuar?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isGeneratingPlano}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault()
+                void generatePlanoApc(true, true)
+              }}
+              disabled={isGeneratingPlano}
+              className="bg-amber-500 text-slate-950 hover:bg-amber-400"
+            >
+              {isGeneratingPlano ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Gerando novamente...
+                </>
+              ) : (
+                "Sim, gerar novamente"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={showDeleteConfirmation} onOpenChange={(open) => !open && closeDeleteConfirmation()}>
         <DialogContent className="border-slate-700 bg-slate-900 text-slate-100 sm:max-w-md">

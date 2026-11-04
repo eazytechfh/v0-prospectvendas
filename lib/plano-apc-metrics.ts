@@ -319,7 +319,7 @@ export function avaliarFichaApc(ficha: FichaApc, contexto: ContextoAvaliacaoApc)
         codigo: `critico_${campo}`,
         bloqueante: true,
         campos: [campo],
-        mensagem: `${rotulo} ${motivo}: confirme o valor antes de gerar.${proposta}${c.nota ? ` (${c.nota})` : ""}`,
+        mensagem: `${rotulo} ${motivo}: tratado sem cifra no relatório.${proposta}${c.nota ? ` (${c.nota})` : ""}`,
         usaCandidato: c.valorCandidato !== null,
       })
     }
@@ -357,4 +357,44 @@ export function avaliarFichaApc(ficha: FichaApc, contexto: ContextoAvaliacaoApc)
 
   alertas.sort((a, b) => Number(b.bloqueante) - Number(a.bloqueante))
   return { derivados, alertas, bloqueado: alertas.some((alerta) => alerta.bloqueante) }
+}
+
+// ---------------------------------------------------------------------------
+// Ficha para redação (sem tela de confirmação)
+// ---------------------------------------------------------------------------
+
+export const NOTA_INCONSISTENCIA = "Inconsistente com outro campo da ficha; tratado sem cifra no relatório."
+
+export type FichaParaRedacao = {
+  /** Ficha usada no prompt e na guarda. */
+  ficha: FichaApc
+  /** Avaliação da ficha original, para o activity_log. */
+  avaliacaoOriginal: AvaliacaoFichaApc
+  /** Avaliação da ficha de redação: derivados só com o que sobrou confirmado. */
+  avaliacao: AvaliacaoFichaApc
+  /** Campos com confiança alta rebaixados para ambíguo por um alerta bloqueante. */
+  rebaixados: CampoFichaApc[]
+}
+
+/**
+ * Nada bloqueia a geração. Um campo ambíguo já vai sem cifra. Um alerta bloqueante entre valores
+ * confirmados (ex.: vendedores > colaboradores, os dois "alta") rebaixa esses campos para ambíguo,
+ * para também saírem sem cifra. Alerta causado por leitura proposta (usaCandidato) não rebaixa os
+ * outros campos: o suspeito é o campo ambíguo, que já está fora das cifras.
+ */
+export function fichaParaRedacao(ficha: FichaApc, contexto: ContextoAvaliacaoApc): FichaParaRedacao {
+  const avaliacaoOriginal = avaliarFichaApc(ficha, contexto)
+  const rebaixados = new Set<CampoFichaApc>()
+  for (const alerta of avaliacaoOriginal.alertas) {
+    if (!alerta.bloqueante || alerta.usaCandidato) continue
+    for (const campo of alerta.campos) if ((ficha[campo] as Campo<unknown>).confianca === "alta") rebaixados.add(campo)
+  }
+
+  let redacao = ficha
+  for (const campo of rebaixados) {
+    const c = ficha[campo] as Campo<unknown>
+    redacao = { ...redacao, [campo]: { bruto: c.bruto, valor: null, valorCandidato: c.valor, confianca: "ambigua", nota: NOTA_INCONSISTENCIA } }
+  }
+
+  return { ficha: redacao, avaliacaoOriginal, avaliacao: avaliarFichaApc(redacao, contexto), rebaixados: [...rebaixados] }
 }

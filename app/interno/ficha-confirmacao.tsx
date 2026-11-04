@@ -1,8 +1,12 @@
 "use client"
 
-// Entrega 3: passo obrigatório entre abrir o registro e gerar o Plano APC.
-// Mostra os campos numéricos (editáveis) com o bruto do briefing, os derivados e os alertas.
-// Derivados e alertas são recalculados no navegador a cada edição; a ficha é regravada no servidor.
+// FORA DO FLUXO. A tela de confirmação (Entrega 3) foi retirada: gerar o plano voltou a ser um
+// clique e nada bloqueia. Este componente não é importado em lugar nenhum e a rota que ele usa
+// (app/api/interno/plano-apc/[id]/ficha) foi removida; para reativar, restaure a rota do
+// histórico do git (commit f0e02a3) e importe o componente em interno-workspace.tsx.
+//
+// O que ele fazia: mostrava os campos numéricos (editáveis) com o bruto do briefing, os
+// derivados e os alertas, recalculados no navegador a cada edição.
 
 import { useEffect, useMemo, useState } from "react"
 import { AlertTriangle, CheckCircle2, Loader2, OctagonX, Sparkles } from "lucide-react"

@@ -3,7 +3,7 @@ import { getFormSubmissionById, recordActivityLog, savePlanoApc, type FormSubmis
 import { generateStructuredWithOpenAI, generateWithOpenAI } from "@/lib/openai"
 import { gerarPlanoComGuarda } from "@/lib/plano-apc-geracao"
 import { carregarFichaApc, contextoAvaliacao } from "@/lib/plano-apc-ficha-service"
-import { avaliarFichaApc } from "@/lib/plano-apc-metrics"
+import { fichaParaRedacao } from "@/lib/plano-apc-metrics"
 import { PlanoApcValidationError, validatePlanoApcMarkdown } from "@/lib/plano-apc-edit"
 
 export const runtime = "nodejs"
@@ -33,25 +33,38 @@ export async function POST(
       )
     }
 
-    // Entrega 3: só gera com a ficha confirmada na tela de confirmação e sem bloqueio aberto.
-    const ficha = await carregarFichaApc(submission)
-    const avaliacao = avaliarFichaApc(ficha.envelope.ficha, contextoAvaliacao(ficha))
-    if (!ficha.persistida || !ficha.envelope.confirmacao) {
-      return NextResponse.json({ error: "Confirme a ficha antes de gerar o Plano APC." }, { status: 409 })
-    }
-    if (avaliacao.bloqueado) {
-      return NextResponse.json({ error: "A ficha tem bloqueios abertos. Revise-a antes de gerar.", avaliacao }, { status: 409 })
-    }
-
     const logBase = { submissionId: submission.id, companyName: submission.company_name, formType: submission.form_type }
     if (isRegeneration) await recordActivityLog({ ...logBase, action: "Plano APC: regeneração solicitada" })
-    await recordActivityLog({ ...logBase, action: "Plano APC: geração iniciada", details: { confirmadoPor: ficha.envelope.confirmacao.confirmadoPor } })
+    await recordActivityLog({ ...logBase, action: "Plano APC: geração iniciada" })
 
-    // Entrega 4: a ficha validada é a fonte única de números; a guarda verifica o texto.
+    // Um clique: sem tela de confirmação e sem bloqueio. Campo ambíguo ou envolvido num
+    // alerta bloqueante vai para o relatório sem cifra (fichaParaRedacao).
+    const ficha = await carregarFichaApc(submission)
+    if (ficha.origem === "extraida") {
+      await recordActivityLog({
+        ...logBase,
+        action: ficha.persistida ? "Plano APC: ficha extraída" : "Plano APC: ficha lida só pelo catálogo (IA indisponível)",
+        details: { camposPedidosAoLLM: ficha.camposPedidosAoLLM, aviso: ficha.aviso },
+        tokensUsed: ficha.tokensUsed,
+      })
+    }
+    const redacao = fichaParaRedacao(ficha.envelope.ficha, contextoAvaliacao(ficha))
+    // Entrega 2: os alertas continuam calculados e registrados; só não bloqueiam.
+    await recordActivityLog({
+      ...logBase,
+      action: "Plano APC: alertas da ficha",
+      details: {
+        legado: ficha.legado,
+        alertas: redacao.avaliacaoOriginal.alertas.map(({ codigo, bloqueante, campos, mensagem, usaCandidato }) => ({ codigo, bloqueante, campos, mensagem, usaCandidato })),
+        camposSemCifraPorInconsistencia: redacao.rebaixados,
+      },
+    })
+
+    // Entrega 4: a ficha é a fonte única de números; a guarda verifica o texto.
     const resultado = await gerarPlanoComGuarda({
       submission,
-      envelope: ficha.envelope,
-      avaliacao,
+      envelope: { ...ficha.envelope, ficha: redacao.ficha },
+      avaliacao: redacao.avaliacao,
       agora: new Date(),
       gerar: generateWithOpenAI,
       extrairAcoes: (pedido) => generateStructuredWithOpenAI(pedido),

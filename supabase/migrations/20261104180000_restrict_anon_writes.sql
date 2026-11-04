@@ -5,7 +5,7 @@
 -- estiver no ar na versão que escreve pelas rotas de servidor (app/api/interno/*, usando
 -- SUPABASE_SERVICE_ROLE_KEY) e com SUPABASE_SERVICE_ROLE_KEY definida no ambiente do servidor.
 -- Se aplicada antes, com o código antigo no ar, param de funcionar: "Notificação visualizada",
--- excluir formulário, editar/gerar o Plano APC, gravar e confirmar a ficha, marcar webhook
+-- excluir formulário, editar/gerar o Plano APC, gravar a ficha, marcar webhook
 -- entregue e o registro do Google Drive.
 --
 -- O que continua para anon (de propósito):

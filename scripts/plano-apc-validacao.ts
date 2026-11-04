@@ -6,8 +6,9 @@
 // Uso:
 //   npx tsx scripts/plano-apc-validacao.ts [--empresas=artevah,blumen] [--saida=<pasta>]
 //                                          [--faturamento-artevah=120000]
-// A Àrtevah tem o faturamento bloqueado ("120,00"): só é gerada se um valor confirmado por
-// uma pessoa for passado em --faturamento-artevah. O script nunca escolhe esse número.
+// Nada bloqueia: o faturamento ambíguo da Àrtevah ("120,00") vai para o relatório sem cifra.
+// --faturamento-artevah=VALOR simula um valor confirmado por uma pessoa; o script nunca escolhe
+// esse número sozinho.
 
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs"
 import { loadEnvFile } from "node:process"
@@ -19,7 +20,7 @@ import { aplicarEdicaoFicha } from "../lib/plano-apc-confirmacao"
 import { montarFichaApc, type FichaApcEnvelope } from "../lib/plano-apc-extract"
 import { gerarPlanoComGuarda, type GerarTexto } from "../lib/plano-apc-geracao"
 import { verificarPlanoApc } from "../lib/plano-apc-guard"
-import { avaliarFichaApc } from "../lib/plano-apc-metrics"
+import { fichaParaRedacao } from "../lib/plano-apc-metrics"
 import { renderPlanoApcPdf } from "../lib/plano-apc-pdf"
 import { TERMOS_PROIBIDOS_PLANO_APC, anosPermitidosPlano } from "../lib/plano-apc-prompt"
 import { normalizarTexto } from "../lib/plano-apc-parsers"
@@ -81,13 +82,14 @@ async function main() {
       console.log(`Faturamento confirmado por parâmetro: ${FATURAMENTO_ARTEVAH}`)
     }
     const contexto = { formType: submission.form_type, legado: formularioLegado(submission.form_type, submission.answers) }
-    const avaliacao = avaliarFichaApc(ficha, contexto)
+    // Como na rota: nada bloqueia; ambíguo e inconsistente vão sem cifra.
+    const redacao = fichaParaRedacao(ficha, contexto)
+    ficha = redacao.ficha
+    const avaliacao = redacao.avaliacao
     console.log(`Anos permitidos: ${anosPermitidosPlano(ficha, submission.answers).join(", ")}`)
-    if (avaliacao.bloqueado) {
-      console.log("NÃO GERADO: ficha bloqueada (a rota responderia 409).")
-      for (const alerta of avaliacao.alertas.filter((a) => a.bloqueante)) console.log(`  - ${alerta.mensagem}`)
-      continue
-    }
+    for (const alerta of redacao.avaliacaoOriginal.alertas) console.log(`  alerta${alerta.bloqueante ? " (seria bloqueante)" : ""}: ${alerta.mensagem}`)
+    const semCifra = ["faturamentoMensal", "vendasMes", "conversao", "clientesAtivos"].filter((c) => ficha[c as "faturamentoMensal"].confianca !== "alta")
+    console.log(`Sem cifra no relatório (críticos): ${semCifra.join(", ") || "nenhum"}${redacao.rebaixados.length ? ` | rebaixados por inconsistência: ${redacao.rebaixados.join(", ")}` : ""}`)
 
     const envelope: FichaApcEnvelope = { versao: 1, sourceHash: "0".repeat(64), extraidoEm: agora.toISOString(), ficha, confirmacao: null }
     const tentativas: string[] = []

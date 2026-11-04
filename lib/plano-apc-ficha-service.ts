@@ -1,4 +1,4 @@
-// Carregamento da ficha para a tela de confirmação e para a geração. Servidor apenas.
+// Carregamento da ficha para a geração do Plano APC. Servidor apenas.
 
 import { savePlanoApcFicha, type FormSubmission } from "./form-submissions"
 import { generateStructuredWithOpenAI } from "./openai"
@@ -15,9 +15,9 @@ export type FichaCarregada = ResultadoFichaApc & {
 }
 
 /**
- * Cria ou reutiliza a ficha. Se a chamada à OpenAI falhar, a tela de confirmação abre mesmo
- * assim com o que o catálogo leu, SEM gravar: a ficha só é persistida quando o operador edita
- * ou confirma, e aí já passou por revisão humana.
+ * Cria ou reutiliza a ficha. Se a chamada à OpenAI falhar na extração, devolve o que o catálogo
+ * leu SEM gravar: uma ficha incompleta persistida seria reutilizada para sempre (mesmo
+ * sourceHash). A próxima geração tenta extrair de novo.
  */
 export async function carregarFichaApc(
   submission: FormSubmission,
@@ -50,7 +50,7 @@ export async function carregarFichaApc(
     legado: formularioLegado(submission.form_type, submission.answers ?? []),
     persistida: !falha,
     aviso: falha
-      ? `A leitura por IA falhou (${falha}). A ficha mostra só o que o catálogo identificou e será gravada quando você editar ou confirmar.`
+      ? `A leitura por IA falhou (${falha}). A ficha usa só o que o catálogo identificou e não foi gravada; a próxima geração tenta de novo.`
       : null,
   }
 }

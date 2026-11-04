@@ -10,12 +10,12 @@ Execute:
 pnpm dev
 ```
 
-## Plano APC: confirmação da ficha
+## Plano APC: ficha e alertas
 
-Antes de gerar o Plano APC, o painel `/interno` mostra a ficha extraída do briefing para
-conferência. A confirmação grava `confirmadoPor: "painel interno"` e o horário. O painel ainda
-não tem autenticação, então não há como registrar quem confirmou; nenhuma variável de ambiente
-é necessária para essa tela.
+Gerar o Plano APC é um clique. Antes da redação, o código extrai do briefing uma ficha com os
+números e a confiança de cada um, e calcula derivados e alertas (sanity-checks). Nada bloqueia a
+geração: campo ambíguo, ou envolvido num alerta de inconsistência, vai para o relatório sem
+cifra. Os alertas ficam registrados no log de atividade ("Plano APC: alertas da ficha").
 
 ## Ordem de deploy
 
@@ -35,7 +35,7 @@ código no ar.
 Ordem **inversa** à da ficha: primeiro o código, depois a migration.
 
 O `/interno` não escreve mais direto no Supabase pelo navegador. Toda escrita (marcar como lido,
-excluir, gerar/editar o plano, gravar e confirmar a ficha, webhook, Google Drive) passa por rotas
+excluir, gerar/editar o plano, gravar a ficha, webhook, Google Drive) passa por rotas
 de servidor (`app/api/interno/*`) com a service role. A migration remove `update` e `delete` da
 role `anon` em `form_submissions` e `activity_logs`. Ela mexe só em permissão, não em dado, mas
 quebra os botões do painel se for aplicada com o código antigo no ar.
