@@ -145,10 +145,22 @@ export function verificarPlanoApc(
 
   // Valor de investimento ou verba: a frase fala de dinheiro gasto e tem cifra/percentual,
   // ou fala de verba de mídia/anúncios com ou sem número.
+  // O número precisa estar perto do termo e não ser um valor da ficha: "meta de 25% ... investir
+  // de forma contínua" (caso real da Blumen) não é investimento.
+  const numeroDeInvestimento = (frase: string) => {
+    for (const termo of frase.matchAll(new RegExp(TERMO_INVESTIMENTO.source, "gi"))) {
+      const inicio = termo.index ?? 0
+      const janela = frase.slice(Math.max(0, inicio - 30), inicio + termo[0].length + 60)
+      for (const numero of janela.matchAll(new RegExp(NUMERO_DE_DINHEIRO.source, "gi"))) {
+        const completo = janela.slice(numero.index ?? 0).match(/^R\$\s?[\d.,]+|^[\d.,]+\s*%/)?.[0]?.replace(/\s+%/, "%").trim()
+        if (!completo || !canonicos.distintivos.includes(completo)) return true
+      }
+    }
+    return false
+  }
   for (const frase of corpo.split(/(?<=[.!?;])\s+|\n+/)) {
     const midia = frase.match(VERBA_MIDIA)
-    const termo = frase.match(TERMO_INVESTIMENTO)
-    if (midia || (termo && NUMERO_DE_DINHEIRO.test(frase))) {
+    if (midia || numeroDeInvestimento(frase)) {
       const trecho = frase.trim().slice(0, 160)
       violacoes.push({ tipo: "investimento", trecho, mensagem: `Valor de investimento ou verba no texto: "${trecho}".` })
     }

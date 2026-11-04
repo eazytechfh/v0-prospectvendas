@@ -14,7 +14,7 @@ import {
 } from "./plano-apc-calendario"
 import { dataVigente } from "./plano-apc-extract"
 import { verificarPlanoApc, type ViolacaoGuarda } from "./plano-apc-guard"
-import { inserirIndice } from "./plano-apc-indice"
+import { inserirIndice, separarParagrafos } from "./plano-apc-indice"
 import type { AvaliacaoFichaApc } from "./plano-apc-metrics"
 import { buildPlanoApcPrompt } from "./plano-apc-prompt"
 import type { FichaApcEnvelope } from "./plano-apc-types"
@@ -67,7 +67,7 @@ export async function gerarPlanoComGuarda(entrada: {
 
     // O bloco sai do texto antes da guarda e nunca chega ao PDF.
     const bloco = extrairBlocoAcoes(resposta.text)
-    texto = bloco.texto
+    texto = separarParagrafos(bloco.texto)
 
     const guarda = verificarPlanoApc(texto, { ficha: entrada.envelope.ficha, avaliacao: entrada.avaliacao, anosPermitidos: prompt.anosPermitidos })
     if (tentativa === 1) primeira = guarda.violacoes

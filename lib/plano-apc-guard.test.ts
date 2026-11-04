@@ -69,6 +69,24 @@ test("prompt: ficha é a fonte de números; candidato e bruto numérico não ent
   assert.match(system, /Nunca escreva nome de mês/)
 })
 
+test("prompt: seções 3 e 4 exigem dois parágrafos de substância, sem contagem de palavras", () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  const { system } = buildPlanoApcPrompt(BLUMEN, { envelope, avaliacao, agora: AGORA })
+  const secao = (n: number) => system.slice(system.indexOf(`## ${n}. `), system.indexOf(`## ${n + 1}. `))
+  const s3 = secao(3)
+  const s4 = secao(4)
+  assert.match(s3, /EXATAMENTE dois parágrafos/)
+  assert.match(s3, /A SITUAÇÃO: [^\n]*dado concreto/)
+  assert.match(s3, /A CONSEQUÊNCIA OPERACIONAL: [^\n]*se nada mudar[^\n]*vendas[^\n]*equipe[^\n]*previsibilidade/)
+  assert.match(s4, /EXATAMENTE dois parágrafos/)
+  assert.match(s4, /não descreva o problema de novo/)
+  assert.doesNotMatch(s4, /se nada mudar/, "a seção 4 não reexplica o diagnóstico")
+  assert.match(system, /segundo parágrafo acrescenta o que acontece na prática; não reformula o primeiro/)
+  // A seção 7 continua sem reexplicar problema nem benefício.
+  assert.match(system, /A seção 7 não reexplica problema nem benefício/)
+  assert.doesNotMatch(system, /\b\d+\s+palavras\b|mínimo de palavras|contagem/i)
+})
+
 test("prompt: nome do CRM do cliente não vai na ficha", () => {
   const sub = submissao({ nomeFantasia: "Atlas", possuiCRM: "Sim", qualCRM: "RD Station", faturamentoMensal: "30 mil" })
   const { envelope, avaliacao } = contexto(sub)
@@ -149,6 +167,9 @@ test("guarda: 'orçamento' como proposta ao cliente não é investimento (caso r
   for (const texto of [
     "A Blumen conta com 2 profissionais na área de orçamento e converte 30% dos orçamentos enviados.",
     "Investir tempo na qualificação antes de enviar a proposta.",
+    // Caso real da Blumen: 25% é a meta da ficha, longe de "investir".
+    "O caminho para atingir a meta de 25% de crescimento até 2027 envolve ampliar o volume e qualidade das oportunidades, padronizar o acompanhamento do funil, diversificar as estratégias de prospecção e investir de forma contínua no desenvolvimento comercial.",
+    "Investir na conversão de 30% das propostas.",
   ]) {
     assert.ok(!guardaBlumen(texto).violacoes.some((v) => v.tipo === "investimento"), texto)
   }

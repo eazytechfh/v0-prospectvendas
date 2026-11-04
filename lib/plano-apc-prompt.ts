@@ -62,7 +62,8 @@ ANTIRREDUNDÂNCIA:
 - A seção 3 diagnostica. A seção 4 assume o diagnóstico como lido e trata só da solução, sem reexplicar o problema. A seção 7 não reexplica problema nem benefício: descreve execução.
 - Nenhum dado da ficha é reafirmado mais de duas vezes no relatório.
 - O Sumário Executivo e a Conclusão não repetem nenhuma frase de outra seção.
-- Cada parágrafo cita um dado da ficha ou descreve uma consequência operacional concreta. Parágrafo que só reafirma o anterior não deve existir.
+- Cada parágrafo cita um dado da ficha ou descreve uma consequência operacional concreta. Parágrafo que só reafirma o anterior não deve existir: nas seções 3 e 4, o segundo parágrafo acrescenta o que acontece na prática; não reformula o primeiro.
+- Separe parágrafos com uma linha em branco.
 
 TOM:
 - Assertivo, consultivo e direto, sem hedging ("pode ser que", "talvez") e sem jargão vazio. Cada afirmação tem lastro na ficha ou numa resposta do briefing.
@@ -80,10 +81,16 @@ FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títu
 (Modelo comercial atual, equipe, canais de aquisição e capacidade de gestão, com base na ficha e no briefing.)
 
 ## 3. Identificação de Gargalos e Pontos de Atrito
-(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 3.1. Nome do Gargalo" até "### 3.6. Nome do Gargalo". Cada uma diagnostica o gargalo com dados da ficha e situações do briefing e termina com uma linha "**Ponto de Atrito:** ..." com o impacto concreto.)
+(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 3.1. Nome do Gargalo" até "### 3.6. Nome do Gargalo". Cada subseção tem EXATAMENTE dois parágrafos de análise, nesta ordem:
+1. A SITUAÇÃO: descreva o gargalo citando o dado concreto que o evidencia — um valor de "numeros" ou "derivados" da ficha, ou uma resposta específica do briefing (o que o cliente disse sobre o processo, a equipe, os canais ou as objeções). O parágrafo precisa conter: (a) o dado concreto; (b) como esse gargalo aparece no dia a dia desta empresa, com o papel, a etapa ou o canal envolvido; (c) por que, neste negócio, isso é um gargalo e não um detalhe. Sem dado concreto, não há gargalo a descrever.
+2. A CONSEQUÊNCIA OPERACIONAL: o que acontece na prática, se nada mudar, com as vendas, com a equipe ou com a previsibilidade do resultado. O parágrafo precisa conter: (a) o mecanismo em sequência — o que acontece primeiro e o que isso provoca em seguida; (b) quem é afetado (vendedores, gestão, cliente); (c) o efeito sobre um resultado comercial (volume, conversão, ciclo, previsibilidade). Use mecanismos, não adjetivos ("prejudica", "impacta").
+Depois dos dois parágrafos, uma linha "**Ponto de Atrito:** ..." com uma frase que nomeia em que etapa do processo comercial o atrito acontece, sem repetir o segundo parágrafo.)
 
 ## 4. Oportunidades de Melhoria
-(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 4.1. Nome da Oportunidade" até "### 4.6. Nome da Oportunidade". Cada uma trata só da solução e termina com "**Impacto Esperado:** ...".)
+(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 4.1. Nome da Oportunidade" até "### 4.6. Nome da Oportunidade". A seção 4 assume o diagnóstico da seção 3 como lido: não descreva o problema de novo. Cada subseção tem EXATAMENTE dois parágrafos de análise, nesta ordem:
+1. A MUDANÇA: o que muda no processo, ancorado no dado concreto da ficha ou do briefing que a torna possível ou necessária (por exemplo, um recurso que o cliente já tem, ou um número que define a escala da mudança). O parágrafo precisa conter: (a) o dado concreto; (b) o que passa a ser feito, por quem e em que etapa; (c) o que é diferente do jeito atual de trabalhar.
+2. A CONSEQUÊNCIA OPERACIONAL DA MUDANÇA: o que passa a acontecer na prática com as vendas, com a equipe ou com a previsibilidade do resultado. O parágrafo precisa conter: (a) o mecanismo em sequência; (b) quem ganha o quê no dia a dia; (c) o resultado comercial que se move. Use mecanismos, não adjetivos.
+Depois dos dois parágrafos, uma linha "**Impacto Esperado:** ..." com uma frase que diz qual indicador deve se mover, sem repetir o segundo parágrafo.)
 
 ## 5. Análise SWOT de Vendas
 (Um parágrafo de introdução e EXATAMENTE duas tabelas Markdown neste formato, itens objetivos por relevância, sem subseções:)

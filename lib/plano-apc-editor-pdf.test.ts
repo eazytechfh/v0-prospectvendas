@@ -4,7 +4,7 @@ import path from "node:path"
 import test from "node:test"
 import { htmlParaMarkdown } from "./html-para-markdown"
 import { CORES_PDF, indiceInjetado, markdownTemIndice, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
-import { inserirIndice, montarIndice } from "./plano-apc-indice"
+import { inserirIndice, montarIndice, separarParagrafos } from "./plano-apc-indice"
 import { renderPlanoApcPdf } from "./plano-apc-pdf"
 
 // --- Índice dentro do markdown --------------------------------------------------------------
@@ -72,6 +72,26 @@ test("PDF, plano novo com índice no markdown: nada é injetado (sem duplicar)",
 test("PDF: título 'Índice' é reconhecido sem diferenciar caixa", () => {
   assert.equal(markdownTemIndice(parseMarkdownToPdfBlocks("# T\n\n## ÍNDICE\n\n- a")), true)
   assert.equal(markdownTemIndice(parseMarkdownToPdfBlocks("# T\n\n### Índice\n\n- a")), false, "só h2 conta")
+})
+
+// --- Parágrafos separados por quebra simples (saída real do LLM) ----------------------------
+
+test("parágrafos: quebra simples vira parágrafo; Ponto de Atrito não cola no texto (caso real Blumen)", () => {
+  const real = `### 3.1. Baixo Volume de Novas Vendas por Mês
+
+O volume atual de vendas mensais está em 5, o que indica uma conversão aquém do potencial.
+Na prática, as oportunidades acabam sendo escassas.
+**Ponto de Atrito:** Captação inicial de oportunidades para alimentação do funil.`
+  const antes = parseMarkdownToPdfBlocks(real).filter((b) => b.type === "p")
+  assert.equal(antes.length, 1, "sem normalizar, o PDF junta tudo num parágrafo")
+  const depois = parseMarkdownToPdfBlocks(separarParagrafos(real)).filter((b) => b.type === "p")
+  assert.equal(depois.length, 3)
+  assert.deepEqual(depois[2].type === "p" && depois[2].runs[0], { text: "Ponto de Atrito:", bold: true })
+})
+
+test("parágrafos: listas, tabelas, títulos e linhas em branco ficam como estão", () => {
+  const md = "**Descrição Detalhada:**\n- item um\n- item dois\n\n1. passo\n2. passo\n\n| A | B |\n|---|---|\n| 1 | 2 |\n### Título\nTexto  \n"
+  assert.equal(separarParagrafos(md), "**Descrição Detalhada:**\n- item um\n- item dois\n\n1. passo\n2. passo\n\n| A | B |\n|---|---|\n| 1 | 2 |\n### Título\nTexto\n")
 })
 
 // --- Colar com formatação -------------------------------------------------------------------

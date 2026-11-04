@@ -3,6 +3,29 @@
 
 export const TITULO_INDICE = "## Índice"
 
+/** Linha estrutural: título, item de lista, linha de tabela ou comentário. */
+function linhaEstrutural(linha: string) {
+  return /^\s*(#{1,6}\s|[-*]\s|\d+\.\s|\||<!--)/.test(linha)
+}
+
+/**
+ * O LLM às vezes separa parágrafos com quebra simples. Em markdown (e no parser do PDF) isso
+ * é o mesmo parágrafo, e "**Ponto de Atrito:**" acabava colado ao texto anterior. Duas linhas de
+ * texto consecutivas viram dois parágrafos; listas, tabelas e títulos ficam como estão.
+ */
+export function separarParagrafos(markdown: string): string {
+  const linhas = markdown.replace(/\r\n?/g, "\n").split("\n")
+  const saida: string[] = []
+  for (let i = 0; i < linhas.length; i += 1) {
+    const atual = linhas[i]
+    saida.push(atual.replace(/\s+$/, ""))
+    const proxima = linhas[i + 1]
+    if (proxima === undefined) continue
+    if (atual.trim() && proxima.trim() && !linhaEstrutural(atual) && !linhaEstrutural(proxima)) saida.push("")
+  }
+  return saida.join("\n")
+}
+
 /** Lista "## N." em negrito e "### N.M." abaixo, a partir dos títulos do próprio markdown. */
 export function montarIndice(markdown: string): string {
   const itens: string[] = []
