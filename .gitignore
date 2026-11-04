@@ -25,3 +25,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# Saída do scripts/plano-apc-validacao.ts: planos de clientes reais. Nunca versionar.
+validacao-plano-apc/
