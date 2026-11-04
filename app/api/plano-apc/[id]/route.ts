@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { getFormSubmissionById, recordActivityLog, savePlanoApc, type FormSubmission } from "@/lib/form-submissions"
 import { generateWithOpenAI } from "@/lib/openai"
-import { buildPlanoApcPrompt } from "@/lib/plano-apc-prompt"
+import { gerarPlanoComGuarda } from "@/lib/plano-apc-geracao"
 import { carregarFichaApc, contextoAvaliacao } from "@/lib/plano-apc-ficha-service"
 import { avaliarFichaApc } from "@/lib/plano-apc-metrics"
 import { PlanoApcValidationError, validatePlanoApcMarkdown } from "@/lib/plano-apc-edit"
@@ -33,21 +33,6 @@ export async function POST(
       )
     }
 
-    if (isRegeneration) {
-      await recordActivityLog({
-        action: "Plano APC: regeneração solicitada",
-        submissionId: submission.id,
-        companyName: submission.company_name,
-        formType: submission.form_type,
-      })
-    }
-    await recordActivityLog({
-      action: "Plano APC: geração iniciada",
-      submissionId: submission.id,
-      companyName: submission.company_name,
-      formType: submission.form_type,
-    })
-
     // Entrega 3: só gera com a ficha confirmada na tela de confirmação e sem bloqueio aberto.
     const ficha = await carregarFichaApc(submission)
     const avaliacao = avaliarFichaApc(ficha.envelope.ficha, contextoAvaliacao(ficha))
@@ -58,15 +43,41 @@ export async function POST(
       return NextResponse.json({ error: "A ficha tem bloqueios abertos. Revise-a antes de gerar.", avaliacao }, { status: 409 })
     }
 
-    const { system, user } = buildPlanoApcPrompt(submission)
-    const { text: markdown, tokensUsed } = await generateWithOpenAI({ system, user })
+    const logBase = { submissionId: submission.id, companyName: submission.company_name, formType: submission.form_type }
+    if (isRegeneration) await recordActivityLog({ ...logBase, action: "Plano APC: regeneração solicitada" })
+    await recordActivityLog({ ...logBase, action: "Plano APC: geração iniciada", details: { confirmadoPor: ficha.envelope.confirmacao.confirmadoPor } })
 
+    // Entrega 4: a ficha validada é a fonte única de números; a guarda verifica o texto.
+    const resultado = await gerarPlanoComGuarda({
+      submission,
+      envelope: ficha.envelope,
+      avaliacao,
+      agora: new Date(),
+      gerar: generateWithOpenAI,
+    })
+
+    if (!resultado.ok) {
+      const violacoes = resultado.violacoes.map((v) => v.mensagem)
+      await recordActivityLog({
+        ...logBase,
+        action: "Plano APC: reprovado pela guarda (não publicado)",
+        details: { tentativas: resultado.tentativas, violacoes },
+        tokensUsed: resultado.tokensUsed,
+        error: violacoes.slice(0, 10).join(" | "),
+      })
+      return NextResponse.json(
+        { error: `O plano gerado não passou na revisão automática e não foi publicado. ${violacoes.slice(0, 5).join(" ")}`, violacoes },
+        { status: 422 },
+      )
+    }
+
+    const markdown = resultado.markdown
+    const tokensUsed = resultado.tokensUsed
     const generatedAt = await savePlanoApc(id, markdown)
     await recordActivityLog({
+      ...logBase,
       action: "Plano APC: geração concluída",
-      submissionId: submission.id,
-      companyName: submission.company_name,
-      formType: submission.form_type,
+      details: { tentativas: resultado.tentativas, violacoesPrimeiraTentativa: resultado.violacoesPrimeiraTentativa.map((v) => v.mensagem) },
       tokensUsed,
     })
 

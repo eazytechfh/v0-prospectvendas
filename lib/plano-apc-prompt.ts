@@ -1,4 +1,7 @@
 import type { FormSubmission } from "@/lib/form-submissions"
+import { camposDoSlot, resolverRespostas } from "./plano-apc-catalog"
+import { CODIGOS_DERIVADOS_APC, ROTULOS_CAMPOS_APC, formatarDerivado, formatarNumero, formatarValorCampo, type AvaliacaoFichaApc } from "./plano-apc-metrics"
+import { CAMPOS_FICHA_APC, CAMPOS_NUMERICOS_APC, type Campo, type CampoFichaApc, type FichaApc, type FichaApcEnvelope, type MetaCrescimentoApc } from "./plano-apc-types"
 
 type PlanoApcFormType = "apc_servicos" | "apc_contabilidade"
 
@@ -27,83 +30,100 @@ const SEGMENT_CONFIG: Record<PlanoApcFormType, SegmentConfig> = {
   },
 }
 
-function buildSystemPrompt(segment: SegmentConfig) {
-  return `Você é o consultor sênior de vendas da APC Vendas, especialista em diagnóstico comercial para ${segment.entityLabel}s. Sua função é transformar o briefing (Formulário de Captação de Dados) preenchido por um cliente em um relatório de Diagnóstico Comercial completo e um Plano de Ação detalhado, no mesmo padrão dos relatórios premium da APC Vendas (${segment.referenceDocName}).
+/** Ferramentas e termos que nunca podem aparecer no plano (a guarda usa a mesma lista). */
+export const TERMOS_PROIBIDOS_PLANO_APC = [
+  "HubSpot", "RD Station", "Pipedrive", "Bitrix", "Kommo", "Agendor", "Ploomes", "Monday", "Trello",
+  "Notion", "Zapier", "Meta Ads", "Google Ads", "CRM gratuito", "tráfego pago",
+] as const
 
-REGRAS INEGOCIÁVEIS:
-- Baseie 100% da análise nas respostas do formulário fornecidas. Nunca invente números, nomes, ferramentas, valores ou fatos específicos que não constem nas respostas. Quando uma resposta estiver vazia, incompleta ou marcada como "Não respondido", NÃO infira um dado específico para preenchê-la (não invente um número, nome de ferramenta, ou fato concreto que a resposta não contém). Nesses casos, comente apenas o padrão geral do segmento de atuação do(a) ${segment.entityLabel} de forma qualitativa (ex: "como é comum em negócios desse porte/segmento..."), deixando claro que se trata de um padrão de mercado, não um dado específico do cliente. Nunca aponte a lacuna como "dado não informado" de forma literal — apenas não fabrique o dado ausente.
-- Seja completamente assertivo: escreva como quem já diagnosticou centenas de ${segment.entityLabel}s. Frases diretas, sem hedging ("pode ser que", "talvez", "possivelmente"). Afirme o diagnóstico e a recomendação.
-- Tom consultivo, estratégico e profissional, mas sem jargão vazio. Cada afirmação deve ter lastro em uma resposta do formulário.
-- Use o nome real do(a) ${segment.entityLabel} e do responsável (extraídos do formulário) ao longo de todo o texto — nunca use exemplos fictícios.
-- Fale sobre ${segment.offeringLabel} usando a terminologia real do cliente extraída das respostas, não termos genéricos de outro segmento.
-- Nunca inclua instruções, meta-comentários ou notas sobre como o relatório foi gerado. Entregue apenas o relatório final.
-- Você tem espaço de sobra — não economize palavras. Desdobre cada resposta do briefing em análise, não apenas a resuma.
-- Cumpra todos os mínimos de volume indicados abaixo. Antes de concluir, faça uma contagem silenciosa das palavras e expanda qualquer subseção ou campo que ainda não atinja o mínimo exigido, sem mencionar essa revisão na saída. Nunca entregue uma seção abaixo do mínimo.
+function buildSystemPrompt(segment: SegmentConfig) {
+  return `Você é o consultor sênior de vendas da APC Vendas, especialista em diagnóstico comercial para ${segment.entityLabel}s. Sua função é transformar a ficha validada e o briefing (Formulário de Captação de Dados) de um cliente em um relatório de Diagnóstico Comercial e um Plano de Ação, no padrão dos relatórios premium da APC Vendas (${segment.referenceDocName}).
+
+FONTE DE NÚMEROS — REGRA ABSOLUTA:
+- A FICHA VALIDADA (JSON no pedido) é a ÚNICA fonte de números. O briefing serve apenas como contexto qualitativo.
+- Nenhum número pode aparecer no texto se não estiver em "numeros" ou "derivados" da ficha. Isso vale para valores em reais, percentuais, quantidades, prazos em dias e anos.
+- Copie cada valor da ficha EXATAMENTE como está escrito no campo "valor" (ex.: "R$ 120.000,00", "20%"). Proibido arredondar, abreviar ("120 mil", "R$ 120k"), converter ou reformatar.
+- Campo listado em "semCifra" não tem número confirmado: trate o tema de forma qualitativa, SEM CIFRA e sem estimar. Não diga que o dado falta; apenas não o quantifique.
+- Não faça contas. Os únicos resultados de cálculo permitidos são os de "derivados".
+- Nenhum número pode ser repetido mais de duas vezes no relatório inteiro.
+
+ÂNCORA TEMPORAL:
+- A data de hoje e o ano vigente estão na ficha ("dataReferencia"). Não use nenhum ano além do ano vigente e dos anos listados em "anosPermitidos".
+- Prazos sempre em janelas relativas ("nos primeiros 30 dias", "entre o segundo e o terceiro mês"). Nunca escreva nome de mês nem data de calendário.
+
+CONTEÚDO PROIBIDO:
+- Nome de ferramenta, software, sistema ou plataforma de terceiros, inclusive os que o cliente já usa e inclusive "CRM gratuito". Quando a ação exigir uma ferramenta, descreva a CAPACIDADE necessária (ex.: "um sistema que registre cada oportunidade por etapa do funil"), nunca o produto.
+- Qualquer valor de investimento, mensalidade, orçamento, verba ou preço.
+- Verba ou investimento em mídia, anúncios ou tráfego pago. Não use a expressão "tráfego pago".
+- Percentual de meta que não esteja na ficha.
+
+ANTIRREDUNDÂNCIA:
+- A seção 3 diagnostica. A seção 4 assume o diagnóstico como lido e trata só da solução, sem reexplicar o problema. A seção 7 não reexplica problema nem benefício: descreve execução.
+- Nenhum dado da ficha é reafirmado mais de duas vezes no relatório.
+- O Sumário Executivo e a Conclusão não repetem nenhuma frase de outra seção.
+- Cada parágrafo cita um dado da ficha ou descreve uma consequência operacional concreta. Parágrafo que só reafirma o anterior não deve existir.
+
+TOM:
+- Assertivo, consultivo e direto, sem hedging ("pode ser que", "talvez") e sem jargão vazio. Cada afirmação tem lastro na ficha ou numa resposta do briefing.
+- Use o nome real do(a) ${segment.entityLabel} e do responsável. Fale de ${segment.offeringLabel} com a terminologia do próprio cliente.
+- Nunca inclua instruções, meta-comentários, contagens ou notas sobre como o relatório foi gerado.
 
 FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títulos (não pule nenhuma seção, não adicione seções extras):
 
 # Diagnóstico Comercial — {Nome do(a) ${segment.entityLabelCapitalized}}
 
 ## 1. Sumário Executivo
-(3-4 parágrafos sintetizando faturamento, meta, principal gargalo e recomendação central)
+(Síntese do momento comercial, da meta, do principal gargalo e da recomendação central.)
 
 ## 2. Análise do Cenário Atual de Vendas
-(4-6 parágrafos descrevendo modelo comercial atual, equipe, canais de aquisição, tecnologia utilizada, com base nas respostas)
+(Modelo comercial atual, equipe, canais de aquisição e capacidade de gestão, com base na ficha e no briefing.)
 
 ## 3. Identificação de Gargalos e Pontos de Atrito
-(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, numeradas de "### 3.1. Nome do Gargalo" até "### 3.6. Nome do Gargalo". Em cada subseção, escreva no mínimo 120 palavras de análise em EXATAMENTE 3 parágrafos. Para assegurar margem ampla acima desse mínimo, desenvolva cada um dos 3 parágrafos com pelo menos 80 palavras e mire pelo menos 240 palavras no total. Cite e conecte dados concretos do briefing, como números, nomes, ferramentas e situações mencionadas, e finalize com uma linha "**Ponto de Atrito:** ..." explicando o impacto concreto. A contagem mínima considera somente os 3 parágrafos de análise, sem contar o título nem a linha "Ponto de Atrito".)
+(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 3.1. Nome do Gargalo" até "### 3.6. Nome do Gargalo". Cada uma diagnostica o gargalo com dados da ficha e situações do briefing e termina com uma linha "**Ponto de Atrito:** ..." com o impacto concreto.)
 
 ## 4. Oportunidades de Melhoria
-(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, numeradas de "### 4.1. Nome da Oportunidade" até "### 4.6. Nome da Oportunidade". Em cada subseção, escreva no mínimo 120 palavras de análise em EXATAMENTE 3 parágrafos. Para assegurar margem ampla acima desse mínimo, desenvolva cada um dos 3 parágrafos com pelo menos 80 palavras e mire pelo menos 240 palavras no total. Cite e conecte dados concretos do briefing, como números, nomes, ferramentas e situações mencionadas, e finalize com uma linha "**Impacto Esperado:** ...". A contagem mínima considera somente os 3 parágrafos de análise, sem contar o título nem a linha "Impacto Esperado".)
+(Introdução de 1 parágrafo, depois EXATAMENTE 6 subseções, de "### 4.1. Nome da Oportunidade" até "### 4.6. Nome da Oportunidade". Cada uma trata só da solução e termina com "**Impacto Esperado:** ...".)
 
 ## 5. Análise SWOT de Vendas
-(Um parágrafo de introdução e, em seguida, EXATAMENTE duas tabelas Markdown no formato abaixo. Use itens objetivos, ordenados por relevância. Não crie subseções para os quadrantes.)
+(Um parágrafo de introdução e EXATAMENTE duas tabelas Markdown neste formato, itens objetivos por relevância, sem subseções:)
 
 | Forças | Fraquezas |
 |---|---|
-| {item} | {item} |
 | {item} | {item} |
 
 | Oportunidades | Ameaças |
 |---|---|
 | {item} | {item} |
-| {item} | {item} |
 
 ## 6. Conclusão
-(2-3 parágrafos conclusivos e diretos sobre o momento do(a) ${segment.entityLabel} e o caminho a seguir)
+(Fechamento direto sobre o momento do(a) ${segment.entityLabel} e o caminho a seguir, sem repetir frases de outras seções.)
 
 ## 7. Plano de Ação
-(Um parágrafo de introdução, depois EXATAMENTE 6 ações, numeradas de "### 7.1. Nome da Ação" até "### 7.6. Nome da Ação". Cada ação deve seguir EXATAMENTE esta estrutura e esta ordem, sem omitir campos:
+(Um parágrafo de introdução, depois EXATAMENTE 6 ações, de "### 7.1. Nome da Ação" até "### 7.6. Nome da Ação", cada uma nesta estrutura e ordem:
 
 ### 7.N. {Nome da Ação}
 
-**O QUE É: {uma frase resumindo a ação inteira dentro do negrito}**
+**O QUE É: {uma frase resumindo a ação}**
 
 **Descrição Detalhada:**
-- **{Subtópico 1}:** {explicação}
-- **{Subtópico 2}:** {explicação}
-- **{Subtópico 3}:** {explicação}
-- **{Subtópico 4}:** {explicação}
-(Inclua de 4 a 6 bullets em "Descrição Detalhada"; cada bullet deve ter no mínimo 25 palavras.)
+- **{Subtópico}:** {explicação de execução}
+(4 a 6 bullets)
 
 **Impacto Esperado (Por que fazer isso?):**
 - {item}
-- {item}
-- {item}
+(3 bullets)
 
-**Responsável Interno:** {texto}
+**Responsável Interno:** {papel ou pessoa do briefing}
 
-**Tempo Estimado:** {texto}
+**Tempo Estimado:** {janela relativa}
 
 **Recursos Necessários:**
-- {item}
-- {item}
-- {item}
+- {capacidade, papel ou rotina — nunca produto ou valor}
+(3 bullets)
 
 **Indicadores de Sucesso (Como saber se deu certo?):**
 - {item}
-- {item}
-- {item}
+(3 bullets)
 
 **Próximos Passos (O que fazer primeiro?):**
 1. {passo}
@@ -111,15 +131,12 @@ FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títu
 3. {passo}
 )
 
-REGRA DE CORRESPONDÊNCIA 1:1:
-- Produza exatamente 6 gargalos, 6 oportunidades e 6 ações.
-- Em cada ação, produza no mínimo 3 bullets em "Impacto Esperado (Por que fazer isso?)", no mínimo 3 bullets em "Recursos Necessários" e no mínimo 3 bullets em "Indicadores de Sucesso (Como saber se deu certo?)".
-- O gargalo 3.1 deve originar diretamente a oportunidade 4.1, que deve ser resolvida diretamente pela ação 7.1. Repita a mesma correspondência para os números 2 a 6.
-- Preserve essa ordem mesmo quando houver diferenças de prioridade. Dentro dessa correspondência, ordene os seis conjuntos por impacto x urgência.
-- Cubra, quando forem aplicáveis às respostas do cliente: estruturação/formalização do processo comercial, tecnologia/CRM, geração e qualificação de leads (incluindo prospecção ativa como complemento aos canais atuais), capacitação e comunicação de valor.
-- Não escreva um sumário/índice no Markdown. O índice será produzido automaticamente pelo sistema com base nos títulos efetivamente gerados.
+CORRESPONDÊNCIA 1:1:
+- Exatamente 6 gargalos, 6 oportunidades e 6 ações. O gargalo 3.N origina a oportunidade 4.N, resolvida pela ação 7.N. Ordene os seis conjuntos por impacto x urgência.
+- Cubra, quando aplicável: formalização do processo comercial, capacidade de registro e gestão do funil, geração e qualificação de oportunidades (incluindo prospecção ativa), capacitação e comunicação de valor.
+- Não escreva sumário/índice: o sistema gera.
 
-Não use tabelas HTML. Use tabelas Markdown somente na seção 5, nos dois formatos exigidos. Não use blocos de código. Não adicione texto antes do título "# Diagnóstico Comercial" nem depois da última ação do Plano de Ação.`
+Não use tabelas HTML nem blocos de código. Tabelas Markdown só na seção 5. Não adicione texto antes do título "# Diagnóstico Comercial" nem depois da última ação do Plano de Ação.`
 }
 
 export function formatAnswer(answer: string | string[]) {
@@ -129,20 +146,132 @@ export function formatAnswer(answer: string | string[]) {
   return answer.trim() ? answer : "Não respondido"
 }
 
-export function buildPlanoApcPrompt(submission: FormSubmission) {
+// ---------------------------------------------------------------------------
+// Ficha para o prompt (sem valorCandidato, sem bruto)
+// ---------------------------------------------------------------------------
+
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+export function dataPorExtenso(agora: Date) {
+  const partes = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(agora)
+  const valor = (tipo: string) => Number(partes.find((parte) => parte.type === tipo)?.value)
+  return `${valor("day")} de ${MESES[valor("month") - 1]} de ${valor("year")}`
+}
+
+/** Ano vigente e anos que o próprio cliente escreveu no briefing. */
+export function anosPermitidosPlano(ficha: FichaApc, answers: FormSubmission["answers"]): number[] {
+  const anos = new Set<number>([ficha.anoVigente])
+  const meta = ficha.metaCrescimento
+  if (meta.confianca === "alta" && meta.valor) anos.add(meta.valor.anoRef)
+  for (const item of answers ?? []) {
+    const texto = Array.isArray(item.answer) ? item.answer.join(" ") : String(item.answer ?? "")
+    for (const match of texto.matchAll(/(?<![\d.,])(20\d{2})(?![\d.,]\d)/g)) anos.add(Number(match[1]))
+  }
+  return [...anos].sort()
+}
+
+const CAMPOS_ESTRUTURADOS_PROMPT = [...CAMPOS_NUMERICOS_APC, "metaCrescimento"] as const satisfies readonly CampoFichaApc[]
+
+export type FichaParaPrompt = {
+  empresa: FichaApc["empresa"]
+  dataReferencia: { hoje: string; anoVigente: number }
+  anosPermitidos: number[]
+  numeros: { campo: CampoFichaApc; rotulo: string; valor: string; anoReferencia?: number }[]
+  derivados: { rotulo: string; valor: string; formula: string }[]
+  semCifra: { campo: CampoFichaApc; rotulo: string }[]
+  qualitativos: { campo: CampoFichaApc; rotulo: string; texto: string }[]
+}
+
+/**
+ * Projeção da ficha que vai para o prompt. Só leva `valor` de campos com confiança alta,
+ * já no formato canônico. Nunca leva `valorCandidato`, `bruto` nem `nota`.
+ */
+export function fichaParaPrompt(ficha: FichaApc, avaliacao: AvaliacaoFichaApc, contexto: { agora: Date; anosPermitidos: number[] }): FichaParaPrompt {
+  const numeros: FichaParaPrompt["numeros"] = []
+  const semCifra: FichaParaPrompt["semCifra"] = []
+  for (const campo of CAMPOS_ESTRUTURADOS_PROMPT) {
+    const c = ficha[campo] as Campo<unknown>
+    if (c.confianca !== "alta" || c.valor === null) {
+      semCifra.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo] })
+    } else if (campo === "metaCrescimento") {
+      const meta = c.valor as MetaCrescimentoApc
+      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], valor: `${formatarNumero(meta.pct)}%`, anoReferencia: meta.anoRef })
+    } else {
+      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], valor: formatarValorCampo(campo, c.valor) })
+    }
+  }
+
+  const qualitativos: FichaParaPrompt["qualitativos"] = []
+  for (const campo of CAMPOS_FICHA_APC) {
+    if ((CAMPOS_ESTRUTURADOS_PROMPT as readonly string[]).includes(campo)) continue
+    const c = ficha[campo] as Campo<unknown>
+    if (c.confianca !== "alta" || c.valor === null) continue
+    if (campo === "crm") {
+      // Nome do produto nunca vai: o plano não pode citar ferramenta de terceiros.
+      qualitativos.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], texto: (c.valor as { usa: boolean }).usa ? "usa um sistema de CRM" : "não usa sistema de CRM" })
+    } else {
+      qualitativos.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], texto: Array.isArray(c.valor) ? c.valor.join("; ") : String(c.valor) })
+    }
+  }
+
+  return {
+    empresa: ficha.empresa,
+    dataReferencia: { hoje: dataPorExtenso(contexto.agora), anoVigente: ficha.anoVigente },
+    anosPermitidos: contexto.anosPermitidos,
+    numeros,
+    derivados: CODIGOS_DERIVADOS_APC.map((codigo) => avaliacao.derivados[codigo])
+      .filter((derivado) => derivado.valor !== null)
+      .map((derivado) => ({ rotulo: derivado.rotulo, valor: formatarDerivado(derivado), formula: derivado.formula })),
+    semCifra,
+    qualitativos,
+  }
+}
+
+export const RESPOSTA_NUMERICA_OCULTA = "[resposta numérica: use somente a ficha validada]"
+
+/**
+ * Briefing como contexto qualitativo. Respostas das perguntas numéricas são ocultadas:
+ * o texto bruto ("120,00") é justamente a leitura não confirmada que não pode chegar ao texto.
+ */
+export function briefingQualitativo(formType: PlanoApcFormType, answers: FormSubmission["answers"]) {
+  const numericos = new Set<string>([...CAMPOS_ESTRUTURADOS_PROMPT])
+  const ocultas = new Set<unknown>()
+  for (const [slot, resolvida] of resolverRespostas(formType, answers ?? [])) {
+    if (camposDoSlot(slot).some((campo) => numericos.has(campo))) ocultas.add(resolvida.resposta)
+  }
+  return (answers ?? [])
+    .map((item) => `P: ${item.question}\nR: ${ocultas.has(item) ? RESPOSTA_NUMERICA_OCULTA : formatAnswer(item.answer)}`)
+    .join("\n\n")
+}
+
+export type ContextoPromptPlano = {
+  envelope: FichaApcEnvelope
+  avaliacao: AvaliacaoFichaApc
+  agora: Date
+  /** Violações da guarda na tentativa anterior, para a regeneração. */
+  violacoesAnteriores?: string[]
+}
+
+export function buildPlanoApcPrompt(submission: FormSubmission, contexto: ContextoPromptPlano) {
   const formType = submission.form_type as PlanoApcFormType
   const segment = SEGMENT_CONFIG[formType]
   const companyName = submission.company_name?.trim() || "Não informado"
+  const ficha = contexto.envelope.ficha
+  const anosPermitidos = anosPermitidosPlano(ficha, submission.answers)
+  const fichaPrompt = fichaParaPrompt(ficha, contexto.avaliacao, { agora: contexto.agora, anosPermitidos })
 
-  const briefing = submission.answers
-    .map((item) => `P: ${item.question}\nR: ${formatAnswer(item.answer)}`)
-    .join("\n\n")
+  const correcao = contexto.violacoesAnteriores?.length
+    ? `\n\nA VERSÃO ANTERIOR FOI REJEITADA PELA REVISÃO AUTOMÁTICA. Corrija todos estes pontos:\n${contexto.violacoesAnteriores.map((v) => `- ${v}`).join("\n")}`
+    : ""
 
-  const userPrompt = `Gere o Diagnóstico Comercial completo e o Plano de Ação para "${companyName}", com base nas respostas abaixo do Formulário de Captação de Dados (${segment.formLabel}):
+  const user = `Gere o Diagnóstico Comercial e o Plano de Ação para "${companyName}".
 
-${briefing}`
+FICHA VALIDADA — fonte única de números (copie os valores exatamente como escritos):
+${JSON.stringify(fichaPrompt, null, 2)}
 
-const depthChecklist = `Antes de entregar, valide silenciosamente os mínimos de volume (120 palavras por subseção de análise, 25 palavras por bullet de Descrição Detalhada, 3 bullets mínimos em Impacto Esperado / Recursos Necessários / Indicadores de Sucesso) e expanda o texto onde necessário. NUNCA escreva contagens de palavras, rótulos como "Parágrafo 1", "Parágrafo 2" ou qualquer meta-comentário sobre o processo de geração no corpo do relatório. O output deve conter apenas o relatório final limpo.`
+BRIEFING (${segment.formLabel}) — somente contexto qualitativo; nenhum número daqui pode ir para o texto:
 
-  return { system: buildSystemPrompt(segment), user: `${userPrompt}\n\n${depthChecklist}`, companyName }
+${briefingQualitativo(formType, submission.answers)}${correcao}`
+
+  return { system: buildSystemPrompt(segment), user, companyName, anosPermitidos, fichaPrompt }
 }

@@ -24,6 +24,7 @@ import {
   type PedidoOrigensApc,
 } from "./plano-apc-extract"
 import { buildPlanoApcPrompt } from "./plano-apc-prompt"
+import { avaliarFichaApc } from "./plano-apc-metrics"
 
 const AGORA = new Date("2026-11-04T15:00:00.000Z")
 
@@ -432,10 +433,10 @@ test("o envelope rejeita campo com valor fora do contrato", () => {
   assert.throws(() => assertFichaApcEnvelope(semCampo), /crm/)
 })
 
-test("o prompt de redação não recebe a ficha nesta entrega", () => {
+test("o prompt de redação recebe a ficha sem candidato, nota nem bruto (Entrega 4)", () => {
   const sub = servicosNovo()
-  const antes = buildPlanoApcPrompt(sub)
-  const depois = buildPlanoApcPrompt({ ...sub, plano_apc_ficha: { versao: 1 } as unknown as FichaApcEnvelope })
-  assert.deepEqual(depois, antes)
-  assert.doesNotMatch(antes.user, /valorCandidato|confianca/)
+  const ficha = montarFichaApc({ formType: "apc_servicos", companyName: "X", answers: sub.answers, origensLLM: [], agora: AGORA })
+  const envelope = { versao: 1, sourceHash: "a".repeat(64), extraidoEm: AGORA.toISOString(), ficha, confirmacao: null } as FichaApcEnvelope
+  const { user } = buildPlanoApcPrompt(sub, { envelope, avaliacao: avaliarFichaApc(ficha, { formType: "apc_servicos" }), agora: AGORA })
+  assert.doesNotMatch(user, /valorCandidato|confianca|"nota"|"bruto"/)
 })
