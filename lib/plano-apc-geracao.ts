@@ -1,19 +1,42 @@
 // Geração do Plano APC com guarda: gera, verifica, regenera UMA vez citando as violações;
 // se falhar de novo, devolve as violações e o chamador não publica.
+// Entrega 5: o bloco ACOES_APC é extraído e removido; as tabelas da seção 8 são montadas aqui.
 
 import type { FormSubmission } from "./form-submissions"
+import {
+  extrairBlocoAcoes,
+  montarPedidoAcoes,
+  montarSecaoExecucao,
+  secoesDoPlanoDeAcao,
+  titulosDasAcoes,
+  validarAcoesApc,
+  type AcaoApc,
+} from "./plano-apc-calendario"
+import { dataVigente } from "./plano-apc-extract"
 import { verificarPlanoApc, type ViolacaoGuarda } from "./plano-apc-guard"
 import type { AvaliacaoFichaApc } from "./plano-apc-metrics"
 import { buildPlanoApcPrompt } from "./plano-apc-prompt"
 import type { FichaApcEnvelope } from "./plano-apc-types"
 
 export type GerarTexto = (pedido: { system: string; user: string }) => Promise<{ text: string; tokensUsed: number | null }>
+export type ExtrairAcoes = (pedido: ReturnType<typeof montarPedidoAcoes>) => Promise<{ data: unknown; tokensUsed: number | null }>
 
 export type ResultadoGeracaoPlano =
-  | { ok: true; markdown: string; tokensUsed: number; tentativas: number; violacoesPrimeiraTentativa: ViolacaoGuarda[] }
+  | {
+      ok: true
+      markdown: string
+      tokensUsed: number
+      tentativas: number
+      violacoesPrimeiraTentativa: ViolacaoGuarda[]
+      acoes: AcaoApc[]
+      /** O bloco veio ausente/inválido e as ações vieram da chamada curta. */
+      acoesRecuperadas: string | null
+    }
   | { ok: false; markdown: string; tokensUsed: number; tentativas: number; violacoes: ViolacaoGuarda[] }
 
 export const MAX_TENTATIVAS_PLANO = 2
+
+export class AcoesIndisponiveisError extends Error {}
 
 export async function gerarPlanoComGuarda(entrada: {
   submission: FormSubmission
@@ -21,11 +44,12 @@ export async function gerarPlanoComGuarda(entrada: {
   avaliacao: AvaliacaoFichaApc
   agora: Date
   gerar: GerarTexto
+  extrairAcoes: ExtrairAcoes
 }): Promise<ResultadoGeracaoPlano> {
   let tokensUsed = 0
   let violacoesAnteriores: ViolacaoGuarda[] = []
   let primeira: ViolacaoGuarda[] = []
-  let markdown = ""
+  let texto = ""
 
   for (let tentativa = 1; tentativa <= MAX_TENTATIVAS_PLANO; tentativa += 1) {
     const prompt = buildPlanoApcPrompt(entrada.submission, {
@@ -36,13 +60,46 @@ export async function gerarPlanoComGuarda(entrada: {
     })
     const resposta = await entrada.gerar({ system: prompt.system, user: prompt.user })
     tokensUsed += resposta.tokensUsed ?? 0
-    markdown = resposta.text
 
-    const guarda = verificarPlanoApc(markdown, { ficha: entrada.envelope.ficha, avaliacao: entrada.avaliacao, anosPermitidos: prompt.anosPermitidos })
+    // O bloco sai do texto antes da guarda e nunca chega ao PDF.
+    const bloco = extrairBlocoAcoes(resposta.text)
+    texto = bloco.texto
+
+    const guarda = verificarPlanoApc(texto, { ficha: entrada.envelope.ficha, avaliacao: entrada.avaliacao, anosPermitidos: prompt.anosPermitidos })
     if (tentativa === 1) primeira = guarda.violacoes
-    if (guarda.ok) return { ok: true, markdown, tokensUsed, tentativas: tentativa, violacoesPrimeiraTentativa: primeira }
-    violacoesAnteriores = guarda.violacoes
+    if (!guarda.ok) {
+      violacoesAnteriores = guarda.violacoes
+      continue
+    }
+
+    let acoes = bloco.acoes
+    let acoesRecuperadas: string | null = null
+    if (!acoes) {
+      // Nunca inferir do markdown livre: segunda chamada curta só com as seções 7.1-7.6.
+      const secoes = secoesDoPlanoDeAcao(texto)
+      if (!secoes) throw new AcoesIndisponiveisError("O texto gerado não tem as seções 7.1 a 7.6.")
+      const recuperado = await entrada.extrairAcoes(montarPedidoAcoes(secoes))
+      tokensUsed += recuperado.tokensUsed ?? 0
+      try {
+        acoes = validarAcoesApc(recuperado.data)
+      } catch (erro) {
+        throw new AcoesIndisponiveisError(`Não foi possível obter os atributos das ações: ${(erro as Error).message}`)
+      }
+      acoesRecuperadas = bloco.erro
+    }
+
+    const { anoVigente, mesVigente } = dataVigente(entrada.agora)
+    const secao8 = montarSecaoExecucao(acoes, { titulos: titulosDasAcoes(texto), anoVigente, mesVigente })
+    return {
+      ok: true,
+      markdown: `${texto}\n\n${secao8}\n`,
+      tokensUsed,
+      tentativas: tentativa,
+      violacoesPrimeiraTentativa: primeira,
+      acoes,
+      acoesRecuperadas,
+    }
   }
 
-  return { ok: false, markdown, tokensUsed, tentativas: MAX_TENTATIVAS_PLANO, violacoes: violacoesAnteriores }
+  return { ok: false, markdown: texto, tokensUsed, tentativas: MAX_TENTATIVAS_PLANO, violacoes: violacoesAnteriores }
 }

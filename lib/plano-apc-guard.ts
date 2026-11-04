@@ -6,7 +6,7 @@ import { TERMOS_PROIBIDOS_PLANO_APC } from "./plano-apc-prompt"
 import { CAMPOS_NUMERICOS_APC, type Campo, type CampoFichaApc, type FichaApc, type MetaCrescimentoApc } from "./plano-apc-types"
 
 export type ViolacaoGuarda = {
-  tipo: "valor_reais" | "ano" | "candidato" | "repeticao" | "termo_proibido"
+  tipo: "valor_reais" | "ano" | "candidato" | "repeticao" | "termo_proibido" | "mes"
   trecho: string
   mensagem: string
 }
@@ -125,6 +125,12 @@ export function verificarPlanoApc(
   for (const valor of canonicos.distintivos) {
     const vezes = contarOcorrencias(corpo, valor)
     if (vezes > 2) violacoes.push({ tipo: "repeticao", trecho: valor, mensagem: `"${valor}" aparece ${vezes} vezes (máximo 2).` })
+  }
+
+  // O LLM nunca escreve nome de mês: o calendário é rotulado pelo código. Com acento,
+  // porque "marco" (sem acento) é palavra comum.
+  for (const match of markdown.matchAll(/\b(janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/giu)) {
+    violacoes.push({ tipo: "mes", trecho: match[1], mensagem: `Nome de mês ("${match[1]}"): use janelas relativas ("nos primeiros 30 dias").` })
   }
 
   const normalizado = semAcento(markdown)

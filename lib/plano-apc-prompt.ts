@@ -1,4 +1,5 @@
 import type { FormSubmission } from "@/lib/form-submissions"
+import { INSTRUCOES_ACOES_APC } from "./plano-apc-calendario"
 import { camposDoSlot, resolverRespostas } from "./plano-apc-catalog"
 import { CODIGOS_DERIVADOS_APC, ROTULOS_CAMPOS_APC, formatarDerivado, formatarNumero, formatarValorCampo, type AvaliacaoFichaApc } from "./plano-apc-metrics"
 import { CAMPOS_FICHA_APC, CAMPOS_NUMERICOS_APC, type Campo, type CampoFichaApc, type FichaApc, type FichaApcEnvelope, type MetaCrescimentoApc } from "./plano-apc-types"
@@ -68,7 +69,7 @@ TOM:
 - Use o nome real do(a) ${segment.entityLabel} e do responsável. Fale de ${segment.offeringLabel} com a terminologia do próprio cliente.
 - Nunca inclua instruções, meta-comentários, contagens ou notas sobre como o relatório foi gerado.
 
-FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títulos (não pule nenhuma seção, não adicione seções extras):
+FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títulos (não pule nenhuma seção):
 
 # Diagnóstico Comercial — {Nome do(a) ${segment.entityLabelCapitalized}}
 
@@ -134,9 +135,15 @@ FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títu
 CORRESPONDÊNCIA 1:1:
 - Exatamente 6 gargalos, 6 oportunidades e 6 ações. O gargalo 3.N origina a oportunidade 4.N, resolvida pela ação 7.N. Ordene os seis conjuntos por impacto x urgência.
 - Cubra, quando aplicável: formalização do processo comercial, capacidade de registro e gestão do funil, geração e qualificação de oportunidades (incluindo prospecção ativa), capacitação e comunicação de valor.
-- Não escreva sumário/índice: o sistema gera.
+- Não escreva sumário/índice, cronograma, tabela de responsabilidades nem tabela de prioridades: o sistema monta essas partes a partir do bloco abaixo.
 
-Não use tabelas HTML nem blocos de código. Tabelas Markdown só na seção 5. Não adicione texto antes do título "# Diagnóstico Comercial" nem depois da última ação do Plano de Ação.`
+BLOCO DE AÇÕES (obrigatório, no final do markdown, depois da ação 7.6):
+${INSTRUCOES_ACOES_APC}
+Entregue exatamente neste formato, numa única linha de JSON entre os marcadores:
+<!--ACOES_APC {"acoes":[{"acao":1,"tipo":"Processo","prioridade":4,"etapaInicio":1,"duracaoEtapas":2,"responsavel":"..."}, ...6 itens]} ACOES_APC-->
+O bloco não aparece no relatório; não o mencione no texto.
+
+Não use tabelas HTML nem blocos de código. Tabelas Markdown só na seção 5. Não adicione texto antes do título "# Diagnóstico Comercial".`
 }
 
 export function formatAnswer(answer: string | string[]) {

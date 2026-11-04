@@ -186,35 +186,47 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     color: "#64748b",
   },
+  // Tabelas: padrão azul com detalhes em mostarda (Entrega 5).
   table: {
     marginTop: 6,
     marginBottom: 12,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
+    borderTopColor: "#d4a017",
     borderLeftWidth: 1,
-    borderColor: "#94a3b8",
+    borderLeftColor: "#bfdbfe",
   },
   tableRow: {
     flexDirection: "row",
   },
+  tableRowZebra: {
+    backgroundColor: "#eff6ff",
+  },
   tableHeaderCell: {
     flex: 1,
     padding: 6,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: "#1e3a8a",
     borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderColor: "#94a3b8",
+    borderColor: "#1e3a8a",
     fontSize: 8.5,
     fontWeight: 700,
-    color: "#0f172a",
+    color: "#ffffff",
   },
   tableCell: {
     flex: 1,
     padding: 6,
     borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderColor: "#94a3b8",
+    borderColor: "#bfdbfe",
     fontSize: 8.2,
     color: "#334155",
+  },
+  /** Célula "X" do cronograma: etapa ativa. */
+  tableCellAtiva: {
+    backgroundColor: "#d4a017",
+    color: "#1e3a8a",
+    fontWeight: 700,
+    textAlign: "center",
   },
   bold: {
     fontWeight: 700,
@@ -267,16 +279,20 @@ function MarkdownTable({ block }: { block: Extract<PdfBlock, { type: "table" }> 
       {block.rows.map((row, rowIndex) => (
         <View
           key={rowIndex}
-          style={styles.tableRow}
+          style={rowIndex % 2 === 1 ? [styles.tableRow, styles.tableRowZebra] : styles.tableRow}
           wrap={row.some((cell) =>
             cell.runs.reduce((total, run) => total + run.text.length, 0) > 900 / block.header.length
           )}
         >
-          {block.header.map((_, cellIndex) => (
-            <Text key={cellIndex} style={styles.tableCell} orphans={3} widows={3}>
-              <Runs runs={row[cellIndex]?.runs ?? [{ text: "", bold: false }]} />
-            </Text>
-          ))}
+          {block.header.map((_, cellIndex) => {
+            const runs = row[cellIndex]?.runs ?? [{ text: "", bold: false }]
+            const ativa = runs.map((run) => run.text).join("").trim() === "X"
+            return (
+              <Text key={cellIndex} style={ativa ? [styles.tableCell, styles.tableCellAtiva] : styles.tableCell} orphans={3} widows={3}>
+                <Runs runs={runs} />
+              </Text>
+            )
+          })}
         </View>
       ))}
     </View>

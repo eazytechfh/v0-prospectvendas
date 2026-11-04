@@ -4,7 +4,8 @@ import { APC_SERVICOS_FIELDS } from "./apc-form-fields"
 import { buildAnswers, type FormSubmission } from "./form-submissions"
 import { aplicarEdicaoFicha } from "./plano-apc-confirmacao"
 import { montarFichaApc, type FichaApcEnvelope } from "./plano-apc-extract"
-import { gerarPlanoComGuarda } from "./plano-apc-geracao"
+import { ACOES_EXEMPLO, textoComAcoes } from "./plano-apc-calendario.fixtures"
+import { AcoesIndisponiveisError, gerarPlanoComGuarda } from "./plano-apc-geracao"
 import { verificarPlanoApc } from "./plano-apc-guard"
 import { avaliarFichaApc } from "./plano-apc-metrics"
 import { RESPOSTA_NUMERICA_OCULTA, anosPermitidosPlano, buildPlanoApcPrompt, dataPorExtenso } from "./plano-apc-prompt"
@@ -139,13 +140,14 @@ test("guarda: blacklist, sem acento e sem diferenciar caixa", () => {
 test("geração: falha na 1ª, regenera citando as violações e passa na 2ª", async () => {
   const { envelope, avaliacao } = contexto(BLUMEN)
   const pedidos: string[] = []
-  const respostas = ["Contrate o HubSpot por R$ 990,00.", TEXTO_LIMPO]
+  const respostas = ["Contrate o HubSpot por R$ 990,00.", textoComAcoes()]
   const r = await gerarPlanoComGuarda({
     submission: BLUMEN, envelope, avaliacao, agora: AGORA,
     gerar: async ({ user }) => {
       pedidos.push(user)
       return { text: respostas[pedidos.length - 1], tokensUsed: 100 }
     },
+    extrairAcoes: async () => assert.fail("bloco válido não precisa da chamada curta"),
   })
   assert.equal(r.ok, true)
   assert.equal(r.tentativas, 2)
@@ -163,12 +165,61 @@ test("geração: falha nas duas tentativas não publica", async () => {
     submission: BLUMEN, envelope, avaliacao, agora: AGORA,
     gerar: async () => {
       chamadas += 1
-      return { text: "Verba de tráfego pago: R$ 3.000,00.", tokensUsed: 50 }
+      return { text: "Verba de tráfego pago: R$ 3.000,00 a partir de janeiro.", tokensUsed: 50 }
     },
+    extrairAcoes: async () => assert.fail("não chega à extração de ações"),
   })
   assert.equal(chamadas, 2)
   assert.equal(r.ok, false)
-  assert.ok(!r.ok && r.violacoes.length >= 2)
+  assert.deepEqual(!r.ok && r.violacoes.map((v) => v.tipo).sort(), ["mes", "termo_proibido", "valor_reais"])
+})
+
+test("geração: bloco vira seção 8, sai do texto, e o cronograma começa em Nov 2026", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  const r = await gerarPlanoComGuarda({
+    submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+    gerar: async () => ({ text: textoComAcoes(), tokensUsed: 10 }),
+    extrairAcoes: async () => assert.fail("bloco válido"),
+  })
+  assert.ok(r.ok)
+  assert.doesNotMatch(r.markdown, /ACOES_APC/)
+  assert.match(r.markdown, /\| Ação \| Nov 2026 \| Dez 2026 \| Jan 2027 \| Fev 2027 \| Mar 2027 \|/)
+  assert.match(r.markdown, /### Legenda\n\n\| Nível[\s\S]*Prioridade máxima, ação imediata\. \|\n$/)
+  assert.equal(r.acoesRecuperadas, null)
+})
+
+test("geração: bloco ausente → chamada curta só com 7.1-7.6", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  let pedidoCurto = ""
+  const r = await gerarPlanoComGuarda({
+    submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+    gerar: async () => ({ text: textoComAcoes(null), tokensUsed: 10 }),
+    extrairAcoes: async (pedido) => {
+      pedidoCurto = pedido.user
+      return { data: { acoes: ACOES_EXEMPLO }, tokensUsed: 5 }
+    },
+  })
+  assert.ok(r.ok)
+  assert.equal(r.tokensUsed, 15)
+  assert.equal(r.acoesRecuperadas, "Bloco ACOES_APC ausente.")
+  assert.match(pedidoCurto, /^### 7\.1\./)
+  assert.doesNotMatch(pedidoCurto, /Sumário Executivo/)
+})
+
+test("geração: chamada curta também inválida → erro, sem inferir do texto", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  await assert.rejects(
+    gerarPlanoComGuarda({
+      submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+      gerar: async () => ({ text: textoComAcoes(null), tokensUsed: 10 }),
+      extrairAcoes: async () => ({ data: { acoes: [] }, tokensUsed: 5 }),
+    }),
+    AcoesIndisponiveisError,
+  )
+})
+
+test("guarda: nome de mês é violação; 'marco' (sem acento) não", () => {
+  assert.deepEqual(guardaBlumen("Em março começa. Um marco do projeto.").violacoes.map((v) => v.trecho), ["março"])
 })
 
 test("Àrtevah confirmada com 120 mil: valor editado vira número canônico", () => {

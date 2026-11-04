@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { getFormSubmissionById, recordActivityLog, savePlanoApc, type FormSubmission } from "@/lib/form-submissions"
-import { generateWithOpenAI } from "@/lib/openai"
+import { generateStructuredWithOpenAI, generateWithOpenAI } from "@/lib/openai"
 import { gerarPlanoComGuarda } from "@/lib/plano-apc-geracao"
 import { carregarFichaApc, contextoAvaliacao } from "@/lib/plano-apc-ficha-service"
 import { avaliarFichaApc } from "@/lib/plano-apc-metrics"
@@ -54,6 +54,7 @@ export async function POST(
       avaliacao,
       agora: new Date(),
       gerar: generateWithOpenAI,
+      extrairAcoes: (pedido) => generateStructuredWithOpenAI(pedido),
     })
 
     if (!resultado.ok) {
@@ -77,7 +78,12 @@ export async function POST(
     await recordActivityLog({
       ...logBase,
       action: "Plano APC: geração concluída",
-      details: { tentativas: resultado.tentativas, violacoesPrimeiraTentativa: resultado.violacoesPrimeiraTentativa.map((v) => v.mensagem) },
+      details: {
+        tentativas: resultado.tentativas,
+        violacoesPrimeiraTentativa: resultado.violacoesPrimeiraTentativa.map((v) => v.mensagem),
+        acoes: resultado.acoes,
+        acoesRecuperadas: resultado.acoesRecuperadas,
+      },
       tokensUsed,
     })
 
