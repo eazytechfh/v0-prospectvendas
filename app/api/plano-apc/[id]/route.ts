@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { getFormSubmissionById, recordActivityLog, savePlanoApc, type FormSubmission } from "@/lib/form-submissions"
 import { generateWithOpenAI } from "@/lib/openai"
 import { buildPlanoApcPrompt } from "@/lib/plano-apc-prompt"
-import { getOrCreateFichaApcDetalhado } from "@/lib/plano-apc-extract"
+import { carregarFichaApc, contextoAvaliacao } from "@/lib/plano-apc-ficha-service"
+import { avaliarFichaApc } from "@/lib/plano-apc-metrics"
 import { PlanoApcValidationError, validatePlanoApcMarkdown } from "@/lib/plano-apc-edit"
 
 export const runtime = "nodejs"
@@ -47,21 +48,15 @@ export async function POST(
       formType: submission.form_type,
     })
 
-    // Entrega 1: cria ou reutiliza a ficha normalizada antes da redação.
-    // A ficha ainda NÃO é enviada ao prompt de redação (Entrega 4).
-    const ficha = await getOrCreateFichaApcDetalhado(submission)
-    await recordActivityLog({
-      action: ficha.origem === "reutilizada" ? "Plano APC: ficha reutilizada" : "Plano APC: ficha extraída",
-      submissionId: submission.id,
-      companyName: submission.company_name,
-      formType: submission.form_type,
-      details: {
-        sourceHash: ficha.envelope.sourceHash,
-        camposPedidosAoLLM: ficha.camposPedidosAoLLM,
-        origensRejeitadas: ficha.origensRejeitadas.map(({ origem, motivo }) => ({ campo: origem.campo, motivo })),
-      },
-      tokensUsed: ficha.tokensUsed,
-    })
+    // Entrega 3: só gera com a ficha confirmada na tela de confirmação e sem bloqueio aberto.
+    const ficha = await carregarFichaApc(submission)
+    const avaliacao = avaliarFichaApc(ficha.envelope.ficha, contextoAvaliacao(ficha))
+    if (!ficha.persistida || !ficha.envelope.confirmacao) {
+      return NextResponse.json({ error: "Confirme a ficha antes de gerar o Plano APC." }, { status: 409 })
+    }
+    if (avaliacao.bloqueado) {
+      return NextResponse.json({ error: "A ficha tem bloqueios abertos. Revise-a antes de gerar.", avaliacao }, { status: 409 })
+    }
 
     const { system, user } = buildPlanoApcPrompt(submission)
     const { text: markdown, tokensUsed } = await generateWithOpenAI({ system, user })
