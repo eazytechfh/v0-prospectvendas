@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test, { afterEach, beforeEach } from "node:test"
-import { GET, PATCH, POST } from "../app/api/plano-apc/[id]/ficha/route"
-import { POST as gerarPlano } from "../app/api/plano-apc/[id]/route"
+import { GET, PATCH, POST } from "../app/api/interno/plano-apc/[id]/ficha/route"
+import { POST as gerarPlano } from "../app/api/interno/plano-apc/[id]/route"
 import { buildAnswers, type FormSubmission } from "./form-submissions"
 import { APC_SERVICOS_FIELDS , APC_SERVICOS_FIELDS_ANTERIORES, APC_CONTABILIDADE_FIELDS_ANTERIORES } from "./apc-form-fields"
 import {
@@ -119,6 +119,7 @@ beforeEach(() => {
   respostas = ANSWERS
   process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon"
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-teste"
   process.env.OPENAI_API_KEY = "sk-teste"
   delete process.env.EQUIPE_PLANO_APC // a tela não pode depender dela
   console.log = () => undefined

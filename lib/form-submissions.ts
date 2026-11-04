@@ -49,9 +49,10 @@ export type ActivityLogInput = {
   error?: string | null
 }
 
-// TODO(segurança): as policies das migrations liberam select/insert/update/delete para a role anon
-// em form_submissions e activity_logs (inclusive plano_apc_ficha). Tratar em ticket próprio, junto
-// com a autenticação do /interno. Não resolver aqui.
+// Segurança, etapa 1 (contenção): leitura e insert usam a anon key (as policies de select e
+// insert para anon continuam: o painel ainda lê pelo navegador e os formulários públicos
+// inserem). Toda escrita (update/delete) passa pelo servidor com a service role, porque a
+// migration 20261105120000 remove update e delete da anon. Etapa 2: autenticação do /interno.
 function getSupabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -61,6 +62,21 @@ function getSupabaseConfig() {
   }
 
   return { url: url.replace(/\/$/, ""), anonKey }
+}
+
+/**
+ * Credencial de escrita: service role, só no servidor. Nunca prefixar com NEXT_PUBLIC_:
+ * ela ignora RLS e não pode ir para o bundle do navegador.
+ */
+export function getSupabaseEscritaConfig() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  if (!url || !chave) {
+    throw new Error("Supabase não configurado para escrita: defina SUPABASE_SERVICE_ROLE_KEY no servidor.")
+  }
+
+  return { url: url.replace(/\/$/, ""), chave }
 }
 
 function supabaseHeaders(anonKey: string) {
@@ -127,12 +143,12 @@ export async function insertFormSubmissions(inputs: SubmissionInput[]) {
 }
 
 export async function markWebhookDelivered(submissionId: string) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const response = await fetch(
     `${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`,
     {
       method: "PATCH",
-      headers: supabaseHeaders(anonKey),
+      headers: supabaseHeaders(chave),
       body: JSON.stringify({ webhook_delivered: true }),
       cache: "no-store",
     },
@@ -267,13 +283,13 @@ export async function getFormSubmissionById(id: string) {
 }
 
 export async function savePlanoApc(submissionId: string, markdown: string) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const generatedAt = new Date().toISOString()
   const response = await fetch(
     `${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`,
     {
       method: "PATCH",
-      headers: supabaseHeaders(anonKey),
+      headers: supabaseHeaders(chave),
       body: JSON.stringify({
         plano_apc_markdown: markdown,
         plano_apc_generated_at: generatedAt,
@@ -291,12 +307,12 @@ export async function savePlanoApc(submissionId: string, markdown: string) {
 }
 
 export async function savePlanoApcFicha(submissionId: string, envelope: FichaApcEnvelope) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const response = await fetch(
     `${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`,
     {
       method: "PATCH",
-      headers: supabaseHeaders(anonKey),
+      headers: supabaseHeaders(chave),
       body: JSON.stringify({ plano_apc_ficha: envelope }),
       cache: "no-store",
     },
@@ -309,13 +325,13 @@ export async function savePlanoApcFicha(submissionId: string, envelope: FichaApc
 }
 
 export async function markPlanoApcDownloaded(submissionId: string) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const downloadedAt = new Date().toISOString()
   const response = await fetch(
     `${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}&plano_apc_downloaded_at=is.null`,
     {
       method: "PATCH",
-      headers: supabaseHeaders(anonKey),
+      headers: supabaseHeaders(chave),
       body: JSON.stringify({ plano_apc_downloaded_at: downloadedAt }),
       cache: "no-store",
     },
@@ -332,11 +348,11 @@ export async function saveDriveDocument(
   documentType: "briefing" | "plano",
   result: { folderId: string; fileId: string; webViewLink: string },
 ) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const prefix = documentType === "briefing" ? "drive_briefing" : "drive_plano"
   const response = await fetch(`${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`, {
     method: "PATCH",
-    headers: supabaseHeaders(anonKey),
+    headers: supabaseHeaders(chave),
     body: JSON.stringify({
       drive_folder_id: result.folderId,
       [`${prefix}_file_id`]: result.fileId,
@@ -350,13 +366,37 @@ export async function saveDriveDocument(
 }
 
 export async function saveDriveSyncError(submissionId: string, error: unknown) {
-  const { url, anonKey } = getSupabaseConfig()
+  const { url, chave } = getSupabaseEscritaConfig()
   const message = error instanceof Error ? error.message : "Falha desconhecida no Google Drive."
   const response = await fetch(`${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`, {
     method: "PATCH",
-    headers: supabaseHeaders(anonKey),
+    headers: supabaseHeaders(chave),
     body: JSON.stringify({ drive_sync_error: message.slice(0, 500) }),
     cache: "no-store",
   })
   if (!response.ok) console.error(`Falha ao registrar erro do Drive: ${response.status}`)
+}
+
+export async function markSubmissionRead(submissionId: string) {
+  const { url, chave } = getSupabaseEscritaConfig()
+  const response = await fetch(`${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`, {
+    method: "PATCH",
+    headers: supabaseHeaders(chave),
+    body: JSON.stringify({ read: true }),
+    cache: "no-store",
+  })
+  if (!response.ok) throw new Error(`Falha ao marcar o formulário como lido: ${response.status}`)
+}
+
+/** Exclui e confirma que algo foi excluído (0 linhas = id inexistente). */
+export async function deleteFormSubmission(submissionId: string) {
+  const { url, chave } = getSupabaseEscritaConfig()
+  const response = await fetch(`${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`, {
+    method: "DELETE",
+    headers: { ...supabaseHeaders(chave), Prefer: "return=representation" },
+    cache: "no-store",
+  })
+  if (!response.ok) throw new Error(`Falha ao excluir o formulário: ${response.status}`)
+  const linhas = (await response.json()) as { id: string }[]
+  return linhas.length > 0
 }

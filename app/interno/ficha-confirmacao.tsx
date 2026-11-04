@@ -188,7 +188,7 @@ export function FichaConfirmacaoDialog({
     setErro("")
     setDados(null)
     setAlteracoes([])
-    fetch(`/api/plano-apc/${submissionId}/ficha`)
+    fetch(`/api/interno/plano-apc/${submissionId}/ficha`)
       .then(async (response) => {
         const corpo = (await response.json().catch(() => ({}))) as RespostaFicha & { error?: string }
         if (!response.ok) throw new Error(corpo.error || "Não foi possível carregar a ficha.")
@@ -224,7 +224,7 @@ export function FichaConfirmacaoDialog({
     setDados({ ...dados, envelope: { ...dados.envelope, ficha: local.ficha, confirmacao: null } })
     setSalvandoCampo(campo)
     try {
-      const response = await fetch(`/api/plano-apc/${submissionId}/ficha`, {
+      const response = await fetch(`/api/interno/plano-apc/${submissionId}/ficha`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ campo, valor }),
@@ -246,7 +246,7 @@ export function FichaConfirmacaoDialog({
     setConfirmando(true)
     setErro("")
     try {
-      const response = await fetch(`/api/plano-apc/${submissionId}/ficha`, {
+      const response = await fetch(`/api/interno/plano-apc/${submissionId}/ficha`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ alteracoes }),

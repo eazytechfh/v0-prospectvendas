@@ -13,7 +13,7 @@ import type { FormAnswer } from "./form-submissions"
 const SUPABASE = "https://supabase.teste.local"
 const ID_GRAVADO = "11111111-2222-3333-4444-555555555555"
 
-type Chamada = { url: string; metodo: string; corpo: unknown }
+type Chamada = { url: string; metodo: string; corpo: unknown; chave: string | null }
 
 let chamadas: Chamada[] = []
 let duplicadaExistente = false
@@ -29,6 +29,7 @@ beforeEach(() => {
   falhaNoInsert = false
   process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-teste"
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-teste"
   for (const chave of ["GOOGLE_DRIVE_CLIENT_ID", "GOOGLE_DRIVE_CLIENT_SECRET", "GOOGLE_DRIVE_REFRESH_TOKEN", "GOOGLE_DRIVE_ROOT_FOLDER_ID"]) {
     delete process.env[chave]
   }
@@ -39,7 +40,7 @@ beforeEach(() => {
     const url = String(entrada)
     const metodo = (init?.method ?? "GET").toUpperCase()
     const corpo = typeof init?.body === "string" ? JSON.parse(init.body) : null
-    chamadas.push({ url, metodo, corpo })
+    chamadas.push({ url, metodo, corpo, chave: (init?.headers as Record<string, string> | undefined)?.apikey ?? null })
 
     if (url.startsWith(`${SUPABASE}/rest/v1/form_submissions`)) {
       if (metodo === "GET") return Response.json(duplicadaExistente ? [{ id: "duplicada" }] : [])
@@ -150,6 +151,15 @@ for (const caso of CASOS) {
     assert.ok(!chamadas.some((c) => c.url.includes(caso.webhook)))
   })
 }
+
+test("rota pública: insert usa a anon key; marcar webhook (update) usa a service role", async () => {
+  await postServicos(requisicao(PAYLOAD_SERVICOS))
+  await esperarMicrotarefas()
+  const insert = chamadas.find((c) => c.metodo === "POST" && c.url === `${SUPABASE}/rest/v1/form_submissions`)
+  const patch = chamadas.find((c) => c.metodo === "PATCH" && c.url.includes(ID_GRAVADO))
+  assert.equal(insert?.chave, "anon-teste")
+  assert.equal(patch?.chave, "service-teste")
+})
 
 // As chaves que o front envia precisam ser as mesmas das listas da rota; senão a resposta
 // é gravada como "" sem erro nenhum.

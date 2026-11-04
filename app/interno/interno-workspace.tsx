@@ -261,7 +261,7 @@ function SubmissionDetail({
     setPlanoError("")
 
     try {
-      const response = await fetch(`/api/plano-apc/${submission.id}`, {
+      const response = await fetch(`/api/interno/plano-apc/${submission.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ regeneration }),
@@ -320,7 +320,7 @@ function SubmissionDetail({
     setPlanoEditError("")
 
     try {
-      const response = await fetch(`/api/plano-apc/${submission.id}`, {
+      const response = await fetch(`/api/interno/plano-apc/${submission.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ markdown: planoDraft }),
@@ -925,13 +925,15 @@ export function InternoWorkspace({
 
     setIsAcknowledging(true)
     setAcknowledgeError("")
-    const { error } = await supabase
-      .from("form_submissions")
-      .update({ read: true })
-      .eq("id", currentNotification.id)
+    // Escrita pelo servidor (service role): a anon key do navegador não tem mais update.
+    const response = await fetch(`/api/interno/submissions/${currentNotification.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ read: true }),
+    }).catch(() => null)
 
-    if (error) {
-      console.error("Falha ao marcar notificação como visualizada:", error)
+    if (!response?.ok) {
+      console.error("Falha ao marcar notificação como visualizada:", response?.status)
       setAcknowledgeError("Não foi possível confirmar a visualização. Tente novamente.")
       setIsAcknowledging(false)
       return
@@ -955,14 +957,12 @@ export function InternoWorkspace({
   }
 
   const deleteSubmission = async (submissionId: string) => {
-    const { error } = await supabase
-      .from("form_submissions")
-      .delete()
-      .eq("id", submissionId)
-      .select("id")
-      .single()
-
-    if (error) throw error
+    // Escrita pelo servidor (service role): a anon key do navegador não tem mais delete.
+    const response = await fetch(`/api/interno/submissions/${submissionId}`, { method: "DELETE" })
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { error?: string }
+      throw new Error(data.error || "Não foi possível excluir o formulário.")
+    }
 
     const removeSubmission = (items: FormSubmission[]) => items.filter((item) => item.id !== submissionId)
     setServicos(removeSubmission)
