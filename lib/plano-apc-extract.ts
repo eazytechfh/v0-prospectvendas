@@ -297,6 +297,9 @@ function textoSimples(resposta: RespostaBruta | undefined) {
 
 const CAMPOS_TEXTUAIS = new Set<CampoFichaApc>([...CAMPOS_DISSERTATIVOS_APC, "canaisAquisicao"])
 
+/** Campos em que "não temos" é uma resposta completa, não uma resposta curta demais. */
+const CAMPOS_NEGATIVA_INFORMATIVA = new Set<string>(["remuneracao", "treinamento", "estruturaEquipe"])
+
 /** Para origem vinda do LLM: se o trecho é a resposta inteira, usa o valor original (preserva listas). */
 function respostaDaOrigem(origem: OrigemValidada): RespostaBruta {
   return origem.trechoBruto === origem.item.respostaFormatada.trim() ? origem.item.resposta : origem.trechoBruto
@@ -339,7 +342,7 @@ function campoDaOrigemLLM(origem: OrigemValidada, anoVigente: number): Campo<unk
       campo = parseCrm(trecho, null)
       break
     default:
-      campo = parseDissertativo(resposta)
+      campo = parseDissertativo(resposta, { aceitaNegativa: CAMPOS_NEGATIVA_INFORMATIVA.has(origem.campo) })
   }
 
   // Origem apontada pelo LLM (não pelo catálogo) é uma inferência sobre o briefing:
@@ -425,7 +428,7 @@ export function montarFichaApc(entrada: EntradaMontagemFicha): FichaApc {
       case "empresa.endereco":
         break
       default:
-        definir(slot, parseDissertativo(resposta))
+        definir(slot, parseDissertativo(resposta, { aceitaNegativa: CAMPOS_NEGATIVA_INFORMATIVA.has(slot) }))
     }
   }
 

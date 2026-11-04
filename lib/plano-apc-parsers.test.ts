@@ -136,12 +136,32 @@ test("formatos ambíguos não viram confiança alta", () => {
   esperado(parseFaturamento("4,000,000"), null, 4_000_000, "ambigua")
 })
 
-test("valor anual nunca é convertido para mensal", () => {
-  for (const bruto of ["960 MIL/ANO", "aproximadamente 210 mil/ano", "R$55.800,00/ano", "1,2 milhão por ano"]) {
+test("valor anual nunca sai alta; candidato é a média mensal", () => {
+  const casos: [string, number][] = [
+    ["960 MIL/ANO", 80_000],
+    ["aproximadamente 210 mil/ano", 17_500],
+    ["R$55.800,00/ano", 4_650],
+    ["1,2 milhão por ano", 100_000],
+    ["2 milhões anuais", 166_666.67],
+    ["R$ 600 mil a.a.", 50_000],
+  ]
+  for (const [bruto, mensal] of casos) {
     const campo = parseFaturamento(bruto)
-    esperado(campo, null, null, "ambigua")
-    assert.match(campo.nota ?? "", /anual/i)
+    esperado(campo, null, mensal, "ambigua")
+    assert.match(campo.nota ?? "", /anual.*média mensal/i)
   }
+})
+
+test("outros períodos explícitos também viram candidato mensal", () => {
+  esperado(parseFaturamento("300 mil por semestre"), null, 50_000, "ambigua")
+  esperado(parseFaturamento("R$ 90.000 por trimestre"), null, 30_000, "ambigua")
+  esperado(parseFaturamento("12 mil por semana"), null, 52_000, "ambigua")
+  esperado(parseFaturamento("R$ 2.000 por dia"), null, 60_000, "ambigua")
+})
+
+test("'ano' solto ou dois períodos não geram candidato", () => {
+  esperado(parseFaturamento("80 mil, este ano está mais fraco"), null, null, "ambigua")
+  esperado(parseFaturamento("R$ 1 milhão ao ano, uns 300 mil por trimestre"), null, null, "ambigua")
 })
 
 test("faturamento com período indefinido na pergunta fica ambíguo", () => {
@@ -253,4 +273,19 @@ test("o texto original é sempre preservado em bruto", () => {
   assert.equal(parseFaturamento("  R$ 4.000.000,00  ").bruto, "  R$ 4.000.000,00  ")
   assert.equal(parseCanais(["A", "B"]).bruto, "A; B")
   assert.equal(parseCrm("Sim", "Pipedrive").bruto, "Sim / Pipedrive")
+})
+
+// --- Ajustes do dry-run contra briefings legados --------------------------------------------
+
+test("canais: vírgula decimal não quebra o item", () => {
+  const campo = parseCanais("Indicações de clientes atuais 8%, parceiros 28,5%, recorrentes 25%")
+  esperado(campo, null, ["Indicações de clientes atuais 8%", "parceiros 28,5%", "recorrentes 25%"], "ambigua")
+})
+
+test("dissertativo: negativa explícita só é alta onde 'não existe' é resposta completa", () => {
+  for (const bruto of ["Não tem", "não temos", "Nenhum", "Não possuo", "Nada", "0", "Não"]) {
+    esperado(parseDissertativo(bruto, { aceitaNegativa: true }), bruto, null, "alta")
+    esperado(parseDissertativo(bruto), null, bruto, "ambigua")
+  }
+  esperado(parseDissertativo("eu apenas", { aceitaNegativa: true }), null, "eu apenas", "ambigua")
 })

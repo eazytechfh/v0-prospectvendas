@@ -238,7 +238,25 @@ function formatarBRL(valor: number) {
 // Faturamento mensal (BRL)
 // ---------------------------------------------------------------------------
 
-const MARCADOR_ANUAL = /(\/\s*ano|\bao ano\b|\bpor ano\b|\banual\w*|\ba\.?a\.?(?![a-z])|\bano\b)/
+type PeriodoNaoMensal = { rotulo: string; fatorMensal: number; regex: RegExp }
+
+/**
+ * Períodos explícitos diferentes de mensal. O valor nunca sai com confiança alta, mas o
+ * candidato é a média mensal equivalente, para a tela de confirmação propor uma leitura.
+ * "Diário" e "semanal" usam mês de 30 dias e 52/12 semanas por mês.
+ */
+const PERIODOS_NAO_MENSAIS: PeriodoNaoMensal[] = [
+  // "anuais"/"semestrais" etc.: o plural troca o "l" por "is", então "anual\w*" não basta.
+  { rotulo: "anual", fatorMensal: 1 / 12, regex: /(\/\s*ano\b|\b(?:ao|por|no|pro) ano\b|\banua(?:l|is|lmente)\b|\ba\.?a\.?(?![a-z]))/ },
+  { rotulo: "semestral", fatorMensal: 1 / 6, regex: /(\/\s*semestre\b|\b(?:ao|por|no) semestre\b|\bsemestra(?:l|is|lmente)\b)/ },
+  { rotulo: "trimestral", fatorMensal: 1 / 3, regex: /(\/\s*trimestre\b|\b(?:ao|por|no) trimestre\b|\btrimestra(?:l|is|lmente)\b)/ },
+  { rotulo: "bimestral", fatorMensal: 1 / 2, regex: /(\/\s*bimestre\b|\b(?:ao|por|no) bimestre\b|\bbimestra(?:l|is|lmente)\b)/ },
+  { rotulo: "semanal", fatorMensal: 52 / 12, regex: /(\/\s*semana\b|\b(?:por|na) semana\b|\bsemana(?:l|is)\b)/ },
+  { rotulo: "diário", fatorMensal: 30, regex: /(\/\s*dia\b|\b(?:ao|por) dia\b|\bdiari[oa]s?\b)/ },
+]
+
+/** "ano" solto no texto, sem dizer que o valor é anual (ex.: "este ano", "ano passado"). */
+const MENCAO_ANO = /\bano\b/
 
 export function parseFaturamento(resposta: RespostaBruta, opcoes: { periodoIndefinido?: boolean } = {}): Campo<number> {
   const bruto = brutoDaResposta(resposta)
@@ -264,8 +282,21 @@ export function parseFaturamento(resposta: RespostaBruta, opcoes: { periodoIndef
   const token = tokens[0]
   const valor = arredondar(token.valor, 2)
 
-  if (MARCADOR_ANUAL.test(texto)) {
-    return campoAmbiguo(bruto, null, `Valor informado como anual (${formatarBRL(valor)}); não foi convertido para mensal.`)
+  const periodos = PERIODOS_NAO_MENSAIS.filter((periodo) => periodo.regex.test(texto))
+  if (periodos.length > 1) {
+    return campoAmbiguo(bruto, null, `A resposta cita mais de um período (${periodos.map((p) => p.rotulo).join(", ")}).`)
+  }
+  if (periodos.length === 1) {
+    const [periodo] = periodos
+    const mensal = arredondar(valor * periodo.fatorMensal, 2)
+    return campoAmbiguo(
+      bruto,
+      mensal,
+      `Valor informado como ${periodo.rotulo} (${formatarBRL(valor)}); candidato é a média mensal (${formatarBRL(mensal)}).`,
+    )
+  }
+  if (MENCAO_ANO.test(texto)) {
+    return campoAmbiguo(bruto, null, `A resposta menciona "ano" sem deixar claro se ${formatarBRL(valor)} é mensal ou anual.`)
   }
 
   if (token.numero.ambiguo) {
@@ -659,8 +690,9 @@ export function parseCanais(resposta: RespostaBruta): Campo<string[]> {
 
   if (respostaAusente(bruto)) return campoAusente(bruto)
 
+  // Vírgula entre dígitos é decimal ("28,5%"), não separador de canais.
   const itens = bruto
-    .split(/[;,\n]|\s+e\s+/)
+    .split(/[;\n]|,(?!\d)|(?<!\d),|\s+e\s+/)
     .map((item) => item.trim())
     .filter(Boolean)
   return campoAmbiguo(bruto, itens, "Resposta em texto livre; os canais não foram selecionados entre as opções do formulário.")
@@ -723,7 +755,18 @@ export function parseCrm(respostaUsa: RespostaBruta, respostaNome: RespostaBruta
 
 export const MINIMO_PALAVRAS_DISSERTATIVO = 3
 
-export function parseDissertativo(resposta: RespostaBruta): Campo<string> {
+/** Respostas que dizem explicitamente "não existe" (ex.: "Não tem" para comissão). */
+const NEGATIVAS_EXPLICITAS = new Set([
+  "nao", "nao tem", "nao temos", "nao ha", "nao existe", "nao possui", "nao possuo", "nao possuimos",
+  "nenhum", "nenhuma", "nada", "0", "ainda nao", "nao fazemos", "nao usamos",
+])
+
+/**
+ * `aceitaNegativa`: para campos em que "não existe" é uma resposta completa
+ * (remuneração variável, treinamento, estrutura da equipe), uma negativa explícita
+ * curta sai com confiança alta em vez de "curta demais".
+ */
+export function parseDissertativo(resposta: RespostaBruta, opcoes: { aceitaNegativa?: boolean } = {}): Campo<string> {
   const bruto = brutoDaResposta(resposta)
 
   if (Array.isArray(resposta)) {
@@ -734,6 +777,9 @@ export function parseDissertativo(resposta: RespostaBruta): Campo<string> {
   if (respostaAusente(bruto)) return campoAusente(bruto)
 
   const texto = bruto.trim()
+  if (opcoes.aceitaNegativa && NEGATIVAS_EXPLICITAS.has(normalizarTexto(texto))) {
+    return campoAlta(bruto, texto, "Resposta negativa explícita: não existe na empresa.")
+  }
   if (contarPalavras(texto) < MINIMO_PALAVRAS_DISSERTATIVO) {
     return campoAmbiguo(bruto, texto, `Resposta curta demais (menos de ${MINIMO_PALAVRAS_DISSERTATIVO} palavras) para servir de base à análise.`)
   }
