@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { APC_SERVICOS_FIELDS } from "./apc-form-fields"
+import { APC_SERVICOS_FIELDS , APC_SERVICOS_FIELDS_ANTERIORES, APC_CONTABILIDADE_FIELDS_ANTERIORES } from "./apc-form-fields"
 import { buildAnswers, type FormSubmission } from "./form-submissions"
 import { aplicarEdicaoFicha } from "./plano-apc-confirmacao"
 import { montarFichaApc, type FichaApcEnvelope } from "./plano-apc-extract"
@@ -14,7 +14,7 @@ const AGORA = new Date("2026-11-04T15:00:00.000Z")
 
 function submissao(payload: Record<string, unknown>): FormSubmission {
   return {
-    id: "x", form_type: "apc_servicos", company_name: String(payload.nomeFantasia), answers: buildAnswers(payload, APC_SERVICOS_FIELDS),
+    id: "x", form_type: "apc_servicos", company_name: String(payload.nomeFantasia), answers: buildAnswers(payload, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES]),
     read: true, webhook_delivered: true, created_at: AGORA.toISOString(), plano_apc_markdown: null, plano_apc_generated_at: null,
     plano_apc_downloaded_at: null, drive_folder_id: null, drive_briefing_file_id: null, drive_briefing_url: null, drive_plano_file_id: null,
     drive_plano_url: null, drive_sync_error: null, drive_synced_at: null, plano_apc_ficha: null,

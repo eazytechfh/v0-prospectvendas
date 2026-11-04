@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CheckCircle2 } from "lucide-react"
 import { FormWizard } from "@/components/form-wizard"
 import { ProspectLogo } from "@/components/prospect-logo"
+import { AnoMetaSelect, MoedaBRLInput } from "@/components/apc-form-inputs"
 
 const wizardSteps = [
   "Identidade e Raízes do Escritório",
@@ -45,7 +46,12 @@ export default function DiagnosticoContabilidade() {
     numeroColaboradorescomercial: "",
     numeroClientesAtivos: "",
     numeroEquipeVendaAtiva: "",
-    novasVendasMensais: "",
+    novasVendasMensaisAtual: "",
+    novasVendasMensaisMeta: "",
+    taxaConversaoPercentual: "",
+    cicloVendasDias: "",
+    metaCrescimentoPercentual: "",
+    metaCrescimentoAno: "",
     missaoEscritorio: "",
     marcoDesafio: "",
 
@@ -324,12 +330,12 @@ export default function DiagnosticoContabilidade() {
                       <Label htmlFor="faturamentoMensal" className="text-gray-300">
                         Qual é o seu faturamento mensal atual? (Considere a média dos últimos 3 meses)
                       </Label>
-                      <Input
+                      <p className="text-sm text-gray-400">Valor por mês, em reais. Ex: R$ 85.000,00</p>
+                      <MoedaBRLInput
                         id="faturamentoMensal"
                         value={formData.faturamentoMensal}
-                        onChange={(e) => handleInputChange("faturamentoMensal", e.target.value)}
+                        onChange={(valor) => handleInputChange("faturamentoMensal", valor)}
                         className="bg-slate-700 border-slate-600 text-white"
-                        required
                       />
                     </div>
 
@@ -337,8 +343,11 @@ export default function DiagnosticoContabilidade() {
                       <Label htmlFor="numeroColaboradores" className="text-gray-300">
                         Número Total de Colaboradores:
                       </Label>
-                      <p className="text-sm text-gray-400">Ex: 12 no total, sendo 2 no comercial</p>
+                      <p className="text-sm text-gray-400">Ex: 12</p>
                       <Input
+                        type="number"
+                        min={1}
+                        step={1}
                         id="numeroColaboradores"
                         value={formData.numeroColaboradores}
                         onChange={(e) => handleInputChange("numeroColaboradores", e.target.value)}
@@ -351,8 +360,11 @@ export default function DiagnosticoContabilidade() {
                       <Label htmlFor="numeroColaboradorescomercial" className="text-gray-300">
                         Número de Colaboradores (Comercial):
                       </Label>
-                      <p className="text-sm text-gray-400">Ex: 2 no comercial</p>
+                      <p className="text-sm text-gray-400">Ex: 2</p>
                       <Input
+                        type="number"
+                        min={0}
+                        step={1}
                         id="numeroColaboradorescomercial"
                         value={formData.numeroColaboradorescomercial}
                         onChange={(e) => handleInputChange("numeroColaboradorescomercial", e.target.value)}
@@ -366,6 +378,9 @@ export default function DiagnosticoContabilidade() {
                         Qual é o seu número de clientes ativos hoje?
                       </Label>
                       <Input
+                        type="number"
+                        min={0}
+                        step={1}
                         id="numeroClientesAtivos"
                         value={formData.numeroClientesAtivos}
                         onChange={(e) => handleInputChange("numeroClientesAtivos", e.target.value)}
@@ -378,15 +393,67 @@ export default function DiagnosticoContabilidade() {
                       <Label htmlFor="numeroEquipeVendaAtiva" className="text-gray-300">
                         Qual o número de pessoas na equipe focadas exclusivamente em vendas (venda ativa)?
                       </Label>
-                      <Input id="numeroEquipeVendaAtiva" value={formData.numeroEquipeVendaAtiva} onChange={(e) => handleInputChange("numeroEquipeVendaAtiva", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                      <Input id="numeroEquipeVendaAtiva" type="number" min={0} step={1} value={formData.numeroEquipeVendaAtiva} onChange={(e) => handleInputChange("numeroEquipeVendaAtiva", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
                     </div>
 
-                    <div className="space-y-2">
-                      <Label htmlFor="novasVendasMensais" className="text-gray-300">
-                        Quantas novas vendas (novos contratos) sua contabilidade fecha, em média, por mês atualmente, e quantas vocês gostariam de fechar?
-                      </Label>
-                      <p className="text-sm text-gray-400">Ex: Fechamos 2 por mês, mas a meta é fechar 5 por mês</p>
-                      <Textarea id="novasVendasMensais" value={formData.novasVendasMensais} onChange={(e) => handleInputChange("novasVendasMensais", e.target.value)} className="bg-slate-700 border-slate-600 text-white min-h-[80px]" required />
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="novasVendasMensaisAtual" className="text-gray-300">
+                          Quantas novas vendas (novos contratos) sua contabilidade fecha, em média, por mês atualmente?
+                        </Label>
+                        <p className="text-sm text-gray-400">Ex: 2</p>
+                        <Input id="novasVendasMensaisAtual" type="number" min={0} step={1} value={formData.novasVendasMensaisAtual} onChange={(e) => handleInputChange("novasVendasMensaisAtual", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="novasVendasMensaisMeta" className="text-gray-300">
+                          Quantas novas vendas por mês vocês gostariam de fechar?
+                        </Label>
+                        <p className="text-sm text-gray-400">Ex: 5</p>
+                        <Input id="novasVendasMensaisMeta" type="number" min={0} step={1} value={formData.novasVendasMensaisMeta} onChange={(e) => handleInputChange("novasVendasMensaisMeta", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="taxaConversaoPercentual" className="text-gray-300">
+                          Qual é a taxa de conversão média, em percentual (das propostas enviadas, quantas viram clientes)?
+                        </Label>
+                        <p className="text-sm text-gray-400">Ex: enviamos 10 propostas e fechamos 3, então 30</p>
+                        <div className="flex items-center gap-2">
+                          <Input id="taxaConversaoPercentual" type="number" min={0} max={100} step="any" value={formData.taxaConversaoPercentual} onChange={(e) => handleInputChange("taxaConversaoPercentual", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                          <span className="text-sm text-gray-300">%</span>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="cicloVendasDias" className="text-gray-300">
+                          Qual é o tempo médio do ciclo de vendas, em dias (do primeiro contato até a assinatura do contrato)?
+                        </Label>
+                        <p className="text-sm text-gray-400">Ex: 2 semanas = 14</p>
+                        <div className="flex items-center gap-2">
+                          <Input id="cicloVendasDias" type="number" min={1} step={1} value={formData.cicloVendasDias} onChange={(e) => handleInputChange("cicloVendasDias", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                          <span className="text-sm text-gray-300">dias</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="metaCrescimentoPercentual" className="text-gray-300">
+                          Qual é a meta de crescimento de receita, em percentual?
+                        </Label>
+                        <p className="text-sm text-gray-400">Ex: 20</p>
+                        <div className="flex items-center gap-2">
+                          <Input id="metaCrescimentoPercentual" type="number" min={0} max={1000} step="any" value={formData.metaCrescimentoPercentual} onChange={(e) => handleInputChange("metaCrescimentoPercentual", e.target.value)} className="bg-slate-700 border-slate-600 text-white" required />
+                          <span className="text-sm text-gray-300">%</span>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="metaCrescimentoAno" className="text-gray-300">
+                          Até que ano essa meta de crescimento deve ser atingida?
+                        </Label>
+                        <p className="text-sm text-gray-400">Selecione o ano</p>
+                        <AnoMetaSelect id="metaCrescimentoAno" value={formData.metaCrescimentoAno} onChange={(valor) => handleInputChange("metaCrescimentoAno", valor)} className="border-slate-600 bg-slate-700 text-white" />
+                      </div>
                     </div>
                   </div>
 

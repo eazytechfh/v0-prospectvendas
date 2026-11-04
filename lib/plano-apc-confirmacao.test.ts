@@ -3,7 +3,7 @@ import test, { afterEach, beforeEach } from "node:test"
 import { GET, PATCH, POST } from "../app/api/plano-apc/[id]/ficha/route"
 import { POST as gerarPlano } from "../app/api/plano-apc/[id]/route"
 import { buildAnswers, type FormSubmission } from "./form-submissions"
-import { APC_SERVICOS_FIELDS } from "./apc-form-fields"
+import { APC_SERVICOS_FIELDS , APC_SERVICOS_FIELDS_ANTERIORES, APC_CONTABILIDADE_FIELDS_ANTERIORES } from "./apc-form-fields"
 import {
   EdicaoFichaInvalidaError,
   FichaBloqueadaError,
@@ -29,7 +29,7 @@ const PAYLOAD_ARTEVAH: Record<string, unknown> = {
   taxaConversao: "20%",
   canaisAquisicao: ["Indicação"],
 }
-const ANSWERS = buildAnswers(PAYLOAD_ARTEVAH, APC_SERVICOS_FIELDS)
+const ANSWERS = buildAnswers(PAYLOAD_ARTEVAH, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES])
 
 function envelope(): FichaApcEnvelope {
   return {

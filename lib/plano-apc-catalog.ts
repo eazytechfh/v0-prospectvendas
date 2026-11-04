@@ -2,7 +2,12 @@
 // Briefings novos casam pela chave (FormAnswer.key); briefings antigos, pela pergunta,
 // com normalização e similaridade com limiar explícito.
 
-import { APC_CONTABILIDADE_FIELDS, APC_SERVICOS_FIELDS } from "./apc-form-fields"
+import {
+  APC_CONTABILIDADE_FIELDS,
+  APC_CONTABILIDADE_FIELDS_ANTERIORES,
+  APC_SERVICOS_FIELDS,
+  APC_SERVICOS_FIELDS_ANTERIORES,
+} from "./apc-form-fields"
 import type { FormAnswer } from "./form-submissions"
 import { normalizarTexto } from "./plano-apc-parsers"
 import { CAMPOS_DISSERTATIVOS_APC, type CampoFichaApc, type PlanoApcFormType } from "./plano-apc-types"
@@ -14,6 +19,10 @@ export type SlotCatalogo =
   | "empresa.endereco"
   | "faturamentoMensal"
   | "vendasEMeta"
+  | "vendasMes"
+  | "metaVendasMes"
+  | "metaCrescimento.pct"
+  | "metaCrescimento.ano"
   | "clientesAtivos"
   | "colaboradores"
   | "vendedores"
@@ -33,6 +42,8 @@ export type EntradaCatalogo = {
   slot: SlotCatalogo | null
   /** A pergunta não diz se o faturamento é mensal ou anual. */
   periodoIndefinido?: boolean
+  /** Campo numérico com unidade implícita na pergunta ("em dias", "em percentual"). */
+  formato?: "dias" | "percentual"
 }
 
 const SLOTS_SERVICOS: Record<string, SlotCatalogo> = {
@@ -42,10 +53,14 @@ const SLOTS_SERVICOS: Record<string, SlotCatalogo> = {
   enderecoEmpresa: "empresa.endereco",
   faturamentoMensal: "faturamentoMensal",
   novasVendasMensais: "vendasEMeta",
+  novasVendasMensaisAtual: "vendasMes",
+  novasVendasMensaisMeta: "metaVendasMes",
   clientesAtivos: "clientesAtivos",
   totalColaboradores: "colaboradores",
   equipeVendaAtiva: "vendedores",
   metaCrescimentoReceita: "metaCrescimento",
+  metaCrescimentoPercentual: "metaCrescimento.pct",
+  metaCrescimentoAno: "metaCrescimento.ano",
   visaoLongoPrazo: "visaoLongoPrazo",
   clienteIdeal: "icp",
   diferencial: "diferencial",
@@ -55,7 +70,9 @@ const SLOTS_SERVICOS: Record<string, SlotCatalogo> = {
   tratamentoObjecoes: "tratamentoObjecoes",
   canaisAquisicao: "canaisAquisicao",
   taxaConversao: "conversao",
+  taxaConversaoPercentual: "conversao",
   cicloVendas: "cicloVendasDias",
+  cicloVendasDias: "cicloVendasDias",
   estruturaEquipeComercial: "estruturaEquipe",
   remuneracaoVariavel: "remuneracao",
   treinamentoVendedores: "treinamento",
@@ -73,6 +90,12 @@ const SLOTS_CONTABILIDADE: Record<string, SlotCatalogo> = {
   numeroClientesAtivos: "clientesAtivos",
   numeroEquipeVendaAtiva: "vendedores",
   novasVendasMensais: "vendasEMeta",
+  novasVendasMensaisAtual: "vendasMes",
+  novasVendasMensaisMeta: "metaVendasMes",
+  taxaConversaoPercentual: "conversao",
+  cicloVendasDias: "cicloVendasDias",
+  metaCrescimentoPercentual: "metaCrescimento.pct",
+  metaCrescimentoAno: "metaCrescimento.ano",
   diferenciacaoMercado: "diferencial",
   segmentoNicho: "icp",
   canaisAquisicao: "canaisAquisicao",
@@ -127,25 +150,38 @@ const LEGADO_SERVICOS: [pergunta: string, slot: SlotCatalogo | null, extra?: Par
   ["Qual o impacto direto ou indireto desses gargalos e frustrações nos resultados da empresa?", null],
 ]
 
+const FORMATOS: Record<string, EntradaCatalogo["formato"]> = {
+  taxaConversaoPercentual: "percentual",
+  cicloVendasDias: "dias",
+}
+
 function entradasDoFormulario(
   fields: ReadonlyArray<readonly [string, string]>,
   slots: Record<string, SlotCatalogo>,
 ): EntradaCatalogo[] {
-  return fields.map(([chave, pergunta]) => ({ chave, pergunta, slot: slots[chave] ?? null }))
+  return fields.map(([chave, pergunta]) => {
+    const formato = FORMATOS[chave]
+    return formato ? { chave, pergunta, slot: slots[chave] ?? null, formato } : { chave, pergunta, slot: slots[chave] ?? null }
+  })
 }
 
 export const CATALOGO_APC: Record<PlanoApcFormType, readonly EntradaCatalogo[]> = {
   apc_servicos: [
     ...entradasDoFormulario(APC_SERVICOS_FIELDS, SLOTS_SERVICOS),
+    ...entradasDoFormulario(APC_SERVICOS_FIELDS_ANTERIORES, SLOTS_SERVICOS),
     ...LEGADO_SERVICOS.map(([pergunta, slot, extra]) => ({ chave: `legado:${pergunta}`, pergunta, slot, ...extra })),
   ],
-  apc_contabilidade: entradasDoFormulario(APC_CONTABILIDADE_FIELDS, SLOTS_CONTABILIDADE),
+  apc_contabilidade: [
+    ...entradasDoFormulario(APC_CONTABILIDADE_FIELDS, SLOTS_CONTABILIDADE),
+    ...entradasDoFormulario(APC_CONTABILIDADE_FIELDS_ANTERIORES, SLOTS_CONTABILIDADE),
+  ],
 }
 
 /** Campos da ficha alimentados por cada slot. */
 export function camposDoSlot(slot: SlotCatalogo): CampoFichaApc[] {
   if (slot === "vendasEMeta") return ["vendasMes", "metaVendasMes"]
   if (slot === "crm.usa" || slot === "crm.nome") return ["crm"]
+  if (slot === "metaCrescimento.pct" || slot === "metaCrescimento.ano") return ["metaCrescimento"]
   if (slot.startsWith("empresa.")) return []
   return [slot as CampoFichaApc]
 }

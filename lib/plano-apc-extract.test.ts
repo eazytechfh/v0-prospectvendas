@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { APC_CONTABILIDADE_FIELDS, APC_SERVICOS_FIELDS } from "./apc-form-fields"
+import { APC_CONTABILIDADE_FIELDS, APC_SERVICOS_FIELDS , APC_SERVICOS_FIELDS_ANTERIORES, APC_CONTABILIDADE_FIELDS_ANTERIORES } from "./apc-form-fields"
 import { buildAnswers, type FormAnswer, type FormSubmission } from "./form-submissions"
 import {
   CAMPOS_CRITICOS,
@@ -101,8 +101,8 @@ const PAYLOAD_CONTABILIDADE: Record<string, unknown> = {
   utilizaCRM: "Não",
 }
 
-const servicosNovo = () => submissao("apc_servicos", buildAnswers(PAYLOAD_SERVICOS, APC_SERVICOS_FIELDS), { company_name: "Blumen" })
-const contabilidadeNova = () => submissao("apc_contabilidade", buildAnswers(PAYLOAD_CONTABILIDADE, APC_CONTABILIDADE_FIELDS), { company_name: "Contábil Exata" })
+const servicosNovo = () => submissao("apc_servicos", buildAnswers(PAYLOAD_SERVICOS, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES]), { company_name: "Blumen" })
+const contabilidadeNova = () => submissao("apc_contabilidade", buildAnswers(PAYLOAD_CONTABILIDADE, [...APC_CONTABILIDADE_FIELDS, ...APC_CONTABILIDADE_FIELDS_ANTERIORES]), { company_name: "Contábil Exata" })
 
 function dependencias(dataLLM: unknown = { campos: [] }) {
   const pedidos: PedidoOrigensApc[] = []
@@ -246,7 +246,7 @@ test("valores de origem apontada pelo LLM vêm dos parsers e números ficam amb�
 })
 
 test("o catálogo vence o LLM: origem do LLM para campo já resolvido é ignorada", () => {
-  const answers = buildAnswers({ faturamentoMensal: "4milhoes" }, APC_SERVICOS_FIELDS)
+  const answers = buildAnswers({ faturamentoMensal: "4milhoes" }, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES])
   const itens = montarItensBriefing(answers)
   const { aceitas } = validarOrigensApc(
     { campos: [{ campo: "faturamentoMensal", trechoBruto: "4", perguntaOriginal: APC_SERVICOS_FIELDS[9][1] }] },
@@ -284,7 +284,7 @@ test("apc_servicos gera ficha completa a partir de briefing novo", () => {
 })
 
 test("caso Àrtevah: faturamento '120' fica ambíguo com candidato, vendas e clientes ficam altos", () => {
-  const answers = buildAnswers({ ...PAYLOAD_SERVICOS, faturamentoMensal: "120", novasVendasMensais: "9 por mês hoje", clientesAtivos: "600" }, APC_SERVICOS_FIELDS)
+  const answers = buildAnswers({ ...PAYLOAD_SERVICOS, faturamentoMensal: "120", novasVendasMensais: "9 por mês hoje", clientesAtivos: "600" }, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES])
   const ficha = montarFichaApc({ formType: "apc_servicos", companyName: "Àrtevah", answers, origensLLM: [], agora: AGORA })
   assert.deepEqual([ficha.faturamentoMensal.valor, ficha.faturamentoMensal.valorCandidato, ficha.faturamentoMensal.confianca], [null, 120, "ambigua"])
   assert.equal(ficha.vendasMes.valor, 9)
@@ -306,7 +306,12 @@ test("apc_contabilidade gera ficha completa com ausências explícitas", () => {
   assert.deepEqual(ficha.crm.valor, { usa: false, nome: null })
   assert.equal(ficha.gargaloPrincipal.valor, "Não ter tempo para vender de forma estratégica")
 
-  for (const campo of ["conversao", "cicloVendasDias", "metaCrescimento", "motivoPerda", "objecoes", "tratamentoObjecoes", "remuneracao", "treinamento"] as const) {
+  // Entrega 7: o formulário tem essas perguntas agora; neste briefing (formato antigo) estão vazias.
+  for (const campo of ["conversao", "cicloVendasDias", "metaCrescimento"] as const) {
+    assert.equal(ficha[campo].confianca, "ausente", campo)
+    assert.equal(ficha[campo].valorCandidato, null, campo)
+  }
+  for (const campo of ["motivoPerda", "objecoes", "tratamentoObjecoes", "remuneracao", "treinamento"] as const) {
     assert.equal(ficha[campo].confianca, "ausente", campo)
     assert.equal(ficha[campo].valor, null, campo)
     assert.equal(ficha[campo].valorCandidato, null, campo)

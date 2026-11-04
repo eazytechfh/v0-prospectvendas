@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { APC_CONTABILIDADE_FIELDS, APC_SERVICOS_FIELDS } from "./apc-form-fields"
+import { APC_CONTABILIDADE_FIELDS, APC_SERVICOS_FIELDS , APC_SERVICOS_FIELDS_ANTERIORES, APC_CONTABILIDADE_FIELDS_ANTERIORES } from "./apc-form-fields"
 import { buildAnswers } from "./form-submissions"
 import {
   CATALOGO_APC,
@@ -81,7 +81,7 @@ test("empate entre slots diferentes não associa", () => {
 })
 
 test("briefing novo resolve pela chave, mesmo se a pergunta mudar de texto", () => {
-  const respostas = buildAnswers({ faturamentoMensal: "120 mil", taxaConversao: "30%" }, APC_SERVICOS_FIELDS).map((resposta) =>
+  const respostas = buildAnswers({ faturamentoMensal: "120 mil", taxaConversao: "30%" }, [...APC_SERVICOS_FIELDS, ...APC_SERVICOS_FIELDS_ANTERIORES]).map((resposta) =>
     resposta.key === "faturamentoMensal" ? { ...resposta, question: "Texto totalmente novo da pergunta" } : resposta,
   )
   const resolvidas = resolverRespostas("apc_servicos", respostas)
@@ -91,12 +91,24 @@ test("briefing novo resolve pela chave, mesmo se a pergunta mudar de texto", () 
 })
 
 test("briefing histórico sem key resolve pela pergunta", () => {
-  const respostas = APC_SERVICOS_FIELDS.map(([, question]) => ({ question, answer: "x y z" }))
+  // Briefing histórico tem as perguntas do formulário da época (antes da Entrega 7).
+  const novas = new Set(["novasVendasMensaisAtual", "novasVendasMensaisMeta", "metaCrescimentoPercentual", "metaCrescimentoAno", "taxaConversaoPercentual", "cicloVendasDias"])
+  const daEpoca = [...APC_SERVICOS_FIELDS.filter(([chave]) => !novas.has(chave)), ...APC_SERVICOS_FIELDS_ANTERIORES]
+  const respostas = daEpoca.map(([, question]) => ({ question, answer: "x y z" }))
   const resolvidas = resolverRespostas("apc_servicos", respostas)
   for (const resolvida of resolvidas.values()) assert.equal(resolvida.via, "pergunta")
   assert.ok(resolvidas.has("faturamentoMensal"))
   assert.ok(resolvidas.has("vendasEMeta"))
+  assert.ok(!resolvidas.has("vendasMes"), "pergunta antiga não pode cair no campo novo")
+  assert.ok(resolvidas.has("conversao"))
   assert.ok(resolvidas.has("crm.nome"))
+})
+
+test("perguntas antiga e nova de vendas não se confundem", () => {
+  const [, antiga] = APC_SERVICOS_FIELDS_ANTERIORES.find(([chave]) => chave === "novasVendasMensais")!
+  const [, nova] = APC_SERVICOS_FIELDS.find(([chave]) => chave === "novasVendasMensaisAtual")!
+  assert.deepEqual([...resolverRespostas("apc_servicos", [{ question: antiga, answer: "9" }]).keys()], ["vendasEMeta"])
+  assert.deepEqual([...resolverRespostas("apc_servicos", [{ question: nova, answer: "9" }]).keys()], ["vendasMes"])
 })
 
 test("briefing legado (CSV) resolve pelos aliases do formulário antigo", () => {
@@ -120,10 +132,11 @@ test("buildAnswers persiste a chave do campo", () => {
 test("campos existentes por formulário", () => {
   assert.equal(camposExistentesNoFormulario("apc_servicos").size, CAMPOS_FICHA_APC.length)
   const contabilidade = camposExistentesNoFormulario("apc_contabilidade")
-  for (const campo of ["faturamentoMensal", "vendasMes", "metaVendasMes", "clientesAtivos", "colaboradores", "vendedores", "crm"] as const) {
+  // Entrega 7: conversão, ciclo e meta de crescimento passaram a existir no formulário de Contabilidade.
+  for (const campo of ["faturamentoMensal", "vendasMes", "metaVendasMes", "clientesAtivos", "colaboradores", "vendedores", "crm", "conversao", "cicloVendasDias", "metaCrescimento"] as const) {
     assert.ok(contabilidade.has(campo), campo)
   }
-  for (const campo of ["conversao", "cicloVendasDias", "metaCrescimento", "objecoes"] as const) {
+  for (const campo of ["objecoes", "motivoPerda", "tratamentoObjecoes"] as const) {
     assert.ok(!contabilidade.has(campo), campo)
   }
 })

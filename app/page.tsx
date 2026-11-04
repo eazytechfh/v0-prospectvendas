@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CheckCircle2 } from "lucide-react"
 import { FormWizard } from "@/components/form-wizard"
 import { ProspectLogo } from "@/components/prospect-logo"
+import { AnoMetaSelect, MoedaBRLInput } from "@/components/apc-form-inputs"
 
 type FieldProps = {
   id: string
@@ -21,27 +22,37 @@ type FieldProps = {
   example?: string
   required?: boolean
   type?: React.HTMLInputTypeAttribute
+  min?: number
+  max?: number
+  step?: number | "any"
+  suffix?: string
 }
 
-function ShortField({ id, label, example, required = true, type = "text" }: FieldProps) {
+function ShortField({ id, label, example, required = true, type = "text", min, max, step, suffix }: FieldProps) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id} className="text-white">{label}{required && " *"}</Label>
       {example && <p className="text-sm italic text-gray-400">{example}</p>}
-      <Input id={id} name={id} type={type} required={required} autoComplete="off" className="bg-slate-600 border-slate-500 text-white" />
+      <div className="flex items-center gap-2">
+        <Input id={id} name={id} type={type} min={min} max={max} step={step} required={required} autoComplete="off" className="bg-slate-600 border-slate-500 text-white" />
+        {suffix && <span className="shrink-0 text-sm text-gray-300">{suffix}</span>}
+      </div>
     </div>
   )
 }
 
-function LongField({ id, label, example }: Omit<FieldProps, "required" | "type">) {
+function LongField({ id, label, example, minLength }: Omit<FieldProps, "required" | "type"> & { minLength?: number }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id} className="text-white">{label} *</Label>
       {example && <p className="text-sm italic text-gray-400">{example}</p>}
-      <Textarea id={id} name={id} required rows={4} className="bg-slate-600 border-slate-500 text-white" />
+      <Textarea id={id} name={id} required minLength={minLength} rows={4} className="bg-slate-600 border-slate-500 text-white" />
+      {minLength && <p className="text-xs text-gray-400">Descreva com detalhes: mínimo de {minLength} caracteres. Respostas curtas não permitem um diagnóstico preciso.</p>}
     </div>
   )
 }
+
+const MINIMO_CARACTERES_DIAGNOSTICO = 60
 
 const canaisOptions = [
   "Indicação",
@@ -157,19 +168,33 @@ export default function ProspectForms() {
                     <ShortField id="linkedin" label="Link do LinkedIn (Se tiver)" required={false} />
                   </div>
                   <ShortField id="instagram" label="Arroba do Instagram" example="Ex: @suaempresa" />
-                  <ShortField id="faturamentoMensal" label="Qual é o seu faturamento mensal atual? (Considere a média dos últimos 3 meses)" />
-                  <ShortField id="novasVendasMensais" label="Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente, e quantas vocês gostariam de fechar?" example="Ex: Fechamos 2 por mês, mas a meta é fechar 5 por mês" />
+                  <div className="space-y-2">
+                    <Label htmlFor="faturamentoMensal" className="text-white">Qual é o seu faturamento mensal atual? (Considere a média dos últimos 3 meses) *</Label>
+                    <p className="text-sm italic text-gray-400">Valor por mês, em reais. Ex: R$ 120.000,00</p>
+                    <MoedaBRLInput id="faturamentoMensal" className="bg-slate-600 border-slate-500 text-white" />
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <ShortField id="novasVendasMensaisAtual" label="Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente?" type="number" min={0} step={1} example="Ex: 2" />
+                    <ShortField id="novasVendasMensaisMeta" label="Quantas novas vendas por mês vocês gostariam de fechar?" type="number" min={0} step={1} example="Ex: 5" />
+                  </div>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <ShortField id="clientesAtivos" label="Quantos clientes ativos a empresa possui atualmente?" type="number" />
-                    <ShortField id="totalColaboradores" label="Qual o número total de colaboradores na empresa hoje?" type="number" />
-                    <ShortField id="equipeVendaAtiva" label="Desse total, qual o número de pessoas focadas exclusivamente em vendas (venda ativa)?" type="number" />
+                    <ShortField id="clientesAtivos" label="Quantos clientes ativos a empresa possui atualmente?" type="number" min={0} step={1} />
+                    <ShortField id="totalColaboradores" label="Qual o número total de colaboradores na empresa hoje?" type="number" min={1} step={1} />
+                    <ShortField id="equipeVendaAtiva" label="Desse total, qual o número de pessoas focadas exclusivamente em vendas (venda ativa)?" type="number" min={0} step={1} />
                   </div>
                 </section>
 
                 <section className="space-y-6 rounded-lg bg-slate-700 p-6">
                   <h2 className="text-xl font-semibold text-yellow-400">Seção 1: Visão Estratégica e Objetivos</h2>
                   <p className="text-sm italic text-gray-300">Foco: Para onde a empresa está indo</p>
-                  <LongField id="metaCrescimentoReceita" label="1.1. Qual é a meta de crescimento de receita para este ano e para os próximos 3 anos?" example="Ex: Crescer 20% em receita este ano e dobrar o faturamento nos próximos 3 anos." />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <ShortField id="metaCrescimentoPercentual" label="1.1. Qual é a meta de crescimento de receita, em percentual?" type="number" min={0} max={1000} step="any" suffix="%" example="Ex: 20" />
+                    <div className="space-y-2">
+                      <Label htmlFor="metaCrescimentoAno" className="text-white">Até que ano essa meta de crescimento deve ser atingida? *</Label>
+                      <p className="text-sm italic text-gray-400">Selecione o ano</p>
+                      <AnoMetaSelect id="metaCrescimentoAno" className="border-slate-500 bg-slate-600 text-white" />
+                    </div>
+                  </div>
                   <LongField id="visaoLongoPrazo" label="1.2. Qual é a visão de longo prazo para a empresa? Como vocês enxergam o negócio no futuro?" example="Ex: Ser a maior referência do nosso serviço no estado; ou, expandir para atendimento nacional." />
                   <LongField id="alinhamentoComercial" label="1.3. Como o setor comercial se alinha e contribui com essa visão geral da empresa hoje?" example="Ex: O comercial hoje foca apenas em apagar incêndios e fechar qualquer venda; ou, o comercial foca em trazer apenas clientes do perfil ideal para garantir nosso crescimento seguro." />
                 </section>
@@ -181,7 +206,7 @@ export default function ProspectForms() {
                   <LongField id="diferencial" label="2.2. Por que os clientes escolhem o serviço de vocês e não o dos concorrentes? (Qual o seu diferencial?)" example="Ex: Nosso diferencial é o atendimento humanizado 24h e a rapidez na entrega." />
                   <LongField id="principaisConcorrentes" label="2.3. Quem são seus principais concorrentes hoje?" example="Ex: Empresa X, Clínica Y e Loja Z." />
                   <LongField id="motivosPerdaVendas" label="2.4. Por que vocês acabam perdendo vendas (negócios perdidos) para esses concorrentes?" example="Ex: Perdemos muito pelo nosso preço ser mais alto; ou, perdemos porque eles têm mais tempo de mercado e o cliente sente mais segurança neles." />
-                  <LongField id="objecoesClientes" label="2.5. Quando um cliente está pensando em contratar vocês, quais são as principais objeções e desculpas que ele dá para não fechar?" example={'Ex: "Achei caro", "Preciso falar com meu sócio", "Vou deixar para o mês que vem".'} />
+                  <LongField id="objecoesClientes" minLength={MINIMO_CARACTERES_DIAGNOSTICO} label="2.5. Quando um cliente está pensando em contratar vocês, quais são as principais objeções e desculpas que ele dá para não fechar?" example={'Ex: "Achei caro", "Preciso falar com meu sócio", "Vou deixar para o mês que vem".'} />
                   <LongField id="tratamentoObjecoes" label="2.6. Como a sua equipe lida com essas objeções no dia a dia?" example="Ex: Nós geralmente damos desconto para não perder a venda; ou, temos um roteiro pronto onde mostramos que nosso serviço dá mais retorno que o do concorrente." />
                 </section>
 
@@ -197,7 +222,7 @@ export default function ProspectForms() {
                       </div>
                     ))}
                   </div>
-                  <ShortField id="taxaConversao" label="3.2. Qual é a sua taxa de conversão média? De cada 10 propostas que vocês enviam, quantas viram vendas de fato?" example="Ex: Enviamos 10 propostas e fechamos 3 vendas, ou seja, taxa de 30%." />
+                  <ShortField id="taxaConversaoPercentual" label="3.2. Qual é a sua taxa de conversão média, em percentual (das propostas enviadas, quantas viram vendas)?" type="number" min={0} max={100} step="any" suffix="%" example="Ex: enviamos 10 propostas e fechamos 3, então 30" />
                   <div className="space-y-3">
                     <Label className="text-white">3.3. O setor comercial segue um processo estruturado e tem integração com os esforços de marketing e operações? *</Label>
                     <RadioGroup name="processoIntegrado" value={processoIntegrado} onValueChange={setProcessoIntegrado} required className="space-y-3">
@@ -205,7 +230,7 @@ export default function ProspectForms() {
                     </RadioGroup>
                   </div>
                   {processoIntegrado === "Sim" && <LongField id="descricaoIntegracao" label="Como funciona essa integração?" example="Ex: O marketing gera o contato através de anúncios, envia para a planilha do comercial e o comercial liga no mesmo dia." />}
-                  <ShortField id="cicloVendas" label="3.4. Qual é o tempo médio do seu Ciclo de Vendas (quanto tempo leva entre o primeiro contato com o cliente até a assinatura do contrato/pagamento)?" example="Ex: Geralmente demora 2 semanas; ou, varia de 1 a 3 meses dependendo do tamanho da empresa." />
+                  <ShortField id="cicloVendasDias" label="3.4. Qual é o tempo médio do seu Ciclo de Vendas, em dias (do primeiro contato com o cliente até a assinatura do contrato/pagamento)?" type="number" min={1} step={1} suffix="dias" example="Ex: 2 semanas = 14" />
                 </section>
 
                 <section className="space-y-6 rounded-lg bg-slate-700 p-6">
@@ -233,7 +258,7 @@ export default function ProspectForms() {
                 <section className="space-y-6 rounded-lg bg-slate-700 p-6">
                   <h2 className="text-xl font-semibold text-yellow-400">Seção 6: Desafios e Obstáculos</h2>
                   <p className="text-sm italic text-gray-300">Foco: Os problemas a serem resolvidos</p>
-                  <LongField id="maiorGargalo" label="6.1. Qual é o maior gargalo (dificuldade) do comercial hoje que impede vocês de crescerem mais rápido?" example="Ex: Nossa maior dificuldade é atrair clientes qualificados, só chega gente pedindo desconto e sem dinheiro." />
+                  <LongField id="maiorGargalo" minLength={MINIMO_CARACTERES_DIAGNOSTICO} label="6.1. Qual é o maior gargalo (dificuldade) do comercial hoje que impede vocês de crescerem mais rápido?" example="Ex: Nossa maior dificuldade é atrair clientes qualificados, só chega gente pedindo desconto e sem dinheiro." />
                   <LongField id="preocupacaoVendas" label="6.2. O que tem tirado o seu sono ultimamente em relação às vendas da empresa?" example="Ex: A dependência exclusiva de indicações; se não nos indicarem ninguém, nós não batemos a meta naquele mês." />
                 </section>
                 </FormWizard>

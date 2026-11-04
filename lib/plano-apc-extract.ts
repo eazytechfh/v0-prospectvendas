@@ -37,6 +37,7 @@ import {
   type CampoFichaApc,
   type FichaApc,
   type FichaApcEnvelope,
+  type MetaCrescimentoApc,
   type OrigemCampoApc,
   type PlanoApcFormType,
 } from "./plano-apc-types"
@@ -361,6 +362,21 @@ function respostaDoSlot(resolvidas: Map<SlotCatalogo, RespostaResolvida>, slot: 
   return resolvidas.get(slot)?.resposta.answer
 }
 
+/** Número puro de um campo com unidade na pergunta ("em dias") ganha a unidade antes do parser. */
+function comUnidade(resposta: RespostaBruta, formato: "dias" | "percentual" | undefined): RespostaBruta {
+  if (!formato || typeof resposta !== "string" || !/^\s*\d+(?:[.,]\d+)?\s*$/.test(resposta)) return resposta
+  return formato === "dias" ? `${resposta.trim()} dias` : `${resposta.trim()}%`
+}
+
+/** Meta de crescimento do formulário atual: percentual e ano em dois campos. */
+function metaCrescimentoComposta(resolvidas: Map<SlotCatalogo, RespostaResolvida>, anoVigente: number): Campo<MetaCrescimentoApc> {
+  const pct = brutoDaResposta(respostaDoSlot(resolvidas, "metaCrescimento.pct")).trim()
+  const ano = brutoDaResposta(respostaDoSlot(resolvidas, "metaCrescimento.ano")).trim()
+  if (respostaAusente(pct)) return campoAusente([pct, ano].filter(Boolean).join(" / "))
+  const percentual = /%/.test(pct) ? pct : `${pct}%`
+  return parseMetaCrescimento(/^\d{4}$/.test(ano) ? `${percentual} em ${ano}` : percentual, anoVigente)
+}
+
 /** Campos resolvidos pelo catálogo e campos que ainda precisam de origem. */
 export function planejarExtracao(formType: PlanoApcFormType, answers: readonly FormAnswer[]) {
   const resolvidas = resolverRespostas(formType, answers)
@@ -387,7 +403,13 @@ export function montarFichaApc(entrada: EntradaMontagemFicha): FichaApc {
   const rotulo = ROTULO_FORMULARIO[formType]
 
   const campos = new Map<CampoFichaApc, Campo<unknown>>()
-  const definir = (campo: CampoFichaApc, valor: Campo<unknown>) => campos.set(campo, valor)
+  // Uma resposta ausente nunca apaga um campo já lido de outro slot (ex.: o campo novo
+  // "vendasMes" vazio não sobrescreve o "vendasEMeta" de um briefing antigo).
+  const definir = (campo: CampoFichaApc, valor: Campo<unknown>) => {
+    const atual = campos.get(campo)
+    if (atual && atual.confianca !== "ausente" && valor.confianca === "ausente") return
+    campos.set(campo, valor)
+  }
 
   for (const [slot, resolvida] of resolvidas) {
     const resposta = resolvida.resposta.answer
@@ -404,16 +426,23 @@ export function montarFichaApc(entrada: EntradaMontagemFicha): FichaApc {
       case "clientesAtivos":
       case "colaboradores":
       case "vendedores":
+      // Entrega 7: vendas atuais e meta vêm em campos numéricos separados.
+      case "vendasMes":
+      case "metaVendasMes":
         definir(slot, parseInteiro(resposta))
         break
       case "conversao":
-        definir("conversao", parseConversao(resposta))
+        definir("conversao", parseConversao(comUnidade(resposta, resolvida.entrada.formato)))
         break
       case "cicloVendasDias":
-        definir("cicloVendasDias", parseCicloDias(resposta))
+        definir("cicloVendasDias", parseCicloDias(comUnidade(resposta, resolvida.entrada.formato)))
         break
       case "metaCrescimento":
         definir("metaCrescimento", parseMetaCrescimento(resposta, anoVigente))
+        break
+      case "metaCrescimento.pct":
+      case "metaCrescimento.ano":
+        definir("metaCrescimento", metaCrescimentoComposta(resolvidas, anoVigente))
         break
       case "canaisAquisicao":
         definir("canaisAquisicao", parseCanais(resposta))
