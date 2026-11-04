@@ -2,13 +2,47 @@
 // Roda só sobre o texto do LLM; tabelas e índice montados pelo código entram depois.
 
 import { formatarValorCampo, formatarBRL, formatarNumero, formatarPercentual, type AvaliacaoFichaApc } from "./plano-apc-metrics"
-import { TERMOS_PROIBIDOS_PLANO_APC } from "./plano-apc-prompt"
+import { CAMPOS_SUMARIO_OBRIGATORIO, TERMOS_PROIBIDOS_PLANO_APC } from "./plano-apc-prompt"
 import { CAMPOS_NUMERICOS_APC, type Campo, type CampoFichaApc, type FichaApc, type MetaCrescimentoApc } from "./plano-apc-types"
 
 export type ViolacaoGuarda = {
-  tipo: "valor_reais" | "ano" | "candidato" | "repeticao" | "termo_proibido" | "mes" | "investimento"
+  tipo:
+    | "valor_reais"
+    | "ano"
+    | "candidato"
+    | "repeticao"
+    | "termo_proibido"
+    | "mes"
+    | "investimento"
+    | "sumario_sem_numero"
+    | "adjetivo_no_lugar_de_numero"
   trecho: string
   mensagem: string
+}
+
+/**
+ * Violações de estilo: disparam a regeneração, mas se persistirem na última tentativa o plano é
+ * publicado e elas vão para o log como aviso. As demais violações impedem a publicação.
+ */
+export const TIPOS_CORRIGIVEIS: ReadonlySet<ViolacaoGuarda["tipo"]> = new Set(["sumario_sem_numero", "adjetivo_no_lugar_de_numero"])
+
+const ADJETIVO_DE_GRANDEZA = /\b(alt[oa]s?\s+valor|elevad[oa]s?|expressiv[oa]s?|relevantes?|significativ[oa]s?|robust[oa]s?|consider[áa]ve(?:l|is)|vultos[oa]s?|sólid[oa]s?|consolidad[oa]s?)\b/i
+
+/** Assunto com número na ficha → como ele aparece no texto. */
+const ASSUNTOS_NUMERICOS: { campo: CampoFichaApc | "ticketMedio"; regex: RegExp }[] = [
+  { campo: "faturamentoMensal", regex: /\b(faturamento|receita)\b/gi },
+  { campo: "ticketMedio", regex: /\bticket\b/gi },
+  { campo: "clientesAtivos", regex: /\b(base\s+(?:\S+\s+){0,2}de\s+clientes|carteira(?:\s+de\s+clientes)?|clientes\s+ativos)\b/gi },
+  { campo: "vendedores", regex: /\b(equipe|time|estrutura)\s+(?:\S+\s+){0,2}(?:comercial|de\s+vendas|em\s+vendas)\b/gi },
+]
+
+// Seção ausente não é seção sem números; a estrutura é validada em secoesDoPlanoDeAcao.
+function secaoSumario(markdown: string): string | null {
+  const inicio = markdown.search(/^##\s+1\.\s/m)
+  if (inicio < 0) return null
+  const resto = markdown.slice(inicio).replace(/^[^\n]*\n/, "")
+  const fim = resto.search(/^##\s+(?!#)/m)
+  return fim < 0 ? resto : resto.slice(0, fim)
 }
 
 /**
@@ -163,6 +197,35 @@ export function verificarPlanoApc(
     if (midia || numeroDeInvestimento(frase)) {
       const trecho = frase.trim().slice(0, 160)
       violacoes.push({ tipo: "investimento", trecho, mensagem: `Valor de investimento ou verba no texto: "${trecho}".` })
+    }
+  }
+
+  // Sumário Executivo declara com número cada campo obrigatório de confiança alta.
+  const sumario = secaoSumario(markdown)
+  if (sumario !== null) {
+    for (const campo of CAMPOS_SUMARIO_OBRIGATORIO) {
+      const c = contexto.ficha[campo] as Campo<unknown>
+      if (c.confianca !== "alta" || c.valor === null) continue
+      const valor = campo === "metaCrescimento" ? `${formatarNumero((c.valor as MetaCrescimentoApc).pct)}%` : formatarValorCampo(campo, c.valor)
+      if (contarOcorrencias(sumario, valor) === 0) {
+        violacoes.push({ tipo: "sumario_sem_numero", trecho: valor, mensagem: `O Sumário Executivo precisa declarar ${campo} com o valor "${valor}".` })
+      }
+    }
+  }
+
+  // Adjetivo no lugar de número disponível ("ticket médio de alto valor" com o ticket na ficha).
+  const disponivel = (campo: CampoFichaApc | "ticketMedio") =>
+    campo === "ticketMedio" ? contexto.avaliacao.derivados.ticketMedio.valor !== null : (contexto.ficha[campo] as Campo<unknown>).confianca === "alta"
+  for (const assunto of ASSUNTOS_NUMERICOS) {
+    if (!disponivel(assunto.campo)) continue
+    for (const match of corpo.matchAll(assunto.regex)) {
+      const inicio = match.index ?? 0
+      const janela = corpo.slice(Math.max(0, inicio - 25), inicio + match[0].length + 35).split(/[.;\n]/).find((parte) => parte.includes(match[0])) ?? ""
+      const adjetivo = janela.match(ADJETIVO_DE_GRANDEZA)
+      // Se a janela já traz um número, o adjetivo acompanha o dado e não o substitui.
+      if (adjetivo && !/\d/.test(janela)) {
+        violacoes.push({ tipo: "adjetivo_no_lugar_de_numero", trecho: janela.trim(), mensagem: `"${janela.trim()}": use o número de ${assunto.campo} em vez de "${adjetivo[0]}".` })
+      }
     }
   }
 

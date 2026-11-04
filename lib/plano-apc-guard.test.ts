@@ -109,12 +109,71 @@ function guardaBlumen(markdown: string) {
 
 const TEXTO_LIMPO = `# Diagnóstico Comercial — Blumen
 ## 1. Sumário Executivo
-A Blumen fatura R$ 4.000.000,00 por mês com 5 vendas e conversão de 30%. A meta é 25% em 2027.
+A Blumen fatura R$ 4.000.000,00 por mês com 5 vendas, 250 clientes ativos e conversão de 30%. A meta é 25% em 2027.
 ### 7.3. Ação
 Nos primeiros 30 dias, implantar um sistema que registre cada oportunidade por etapa.`
 
 test("guarda: texto que só usa valores da ficha passa", () => {
   assert.deepEqual(guardaBlumen(TEXTO_LIMPO).violacoes, [])
+})
+
+test("guarda: Sumário com adjetivo e sem faturamento exige os números", () => {
+  const r = guardaBlumen("## 1. Sumário Executivo\nTicket médio de alto valor. São 5 vendas, 250 clientes ativos e meta de 25%.")
+  assert.deepEqual(r.violacoes.map((v) => v.tipo).sort(), ["adjetivo_no_lugar_de_numero", "sumario_sem_numero"])
+  assert.ok(r.violacoes.some((v) => v.trecho === "R$ 4.000.000,00"))
+})
+
+test("guarda: sem seção 1 não cobra os números do Sumário", () => {
+  const r = guardaBlumen("Texto curto sobre o processo comercial.")
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.violacoes, [])
+})
+
+test("guarda: faturamento ambíguo não é exigido no Sumário e candidato continua barrado", () => {
+  const { envelope, avaliacao } = contexto(ARTEVAH)
+  assert.equal(envelope.ficha.faturamentoMensal.confianca, "ambigua")
+  const entrada = { ficha: envelope.ficha, avaliacao, anosPermitidos: [2026] }
+  const sumario = "## 1. Sumário Executivo\nSão 9 vendas mensais, meta de 20 e 600 clientes ativos. A meta de crescimento precisa de confirmação."
+  const limpo = verificarPlanoApc(sumario, entrada)
+  assert.equal(limpo.ok, true, JSON.stringify(limpo.violacoes))
+  const r = verificarPlanoApc(`${sumario}\nFaturamento de R$ 120,00.`, entrada)
+  assert.ok(r.violacoes.some((v) => v.tipo === "candidato" && v.trecho === "R$ 120,00"))
+  assert.ok(!r.violacoes.some((v) => v.tipo === "sumario_sem_numero"))
+})
+
+test("guarda: Blumen distingue venda ativa da composição da equipe", () => {
+  const r = guardaBlumen(TEXTO_LIMPO.replace("### 7.3.", "São 8 vendedores em venda ativa; 5 vendedores na equipe de vendas e 2 em orçamento.\n### 7.3."))
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.violacoes, [])
+})
+
+test("geração: só violações corrigíveis na última tentativa publica com avisos", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  const texto = textoComAcoes().replace("Texto.", "Ticket médio de alto valor.")
+  const r = await gerarPlanoComGuarda({
+    submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+    gerar: async () => ({ text: texto, tokensUsed: 10 }),
+    extrairAcoes: async () => assert.fail("bloco válido"),
+  })
+  assert.ok(r.ok)
+  assert.equal(r.tentativas, 2)
+  assert.equal(r.tokensUsed, 20)
+  assert.deepEqual(r.avisos, r.violacoesPrimeiraTentativa)
+  assert.ok(r.avisos.some((v) => v.tipo === "sumario_sem_numero"))
+  assert.ok(r.avisos.some((v) => v.tipo === "adjetivo_no_lugar_de_numero"))
+})
+
+test("geração: HubSpot na última tentativa impede publicação mesmo com violações corrigíveis", async () => {
+  const { envelope, avaliacao } = contexto(BLUMEN)
+  const r = await gerarPlanoComGuarda({
+    submission: BLUMEN, envelope, avaliacao, agora: AGORA,
+    gerar: async () => ({ text: textoComAcoes().replace("Texto.", "Use HubSpot."), tokensUsed: 10 }),
+    extrairAcoes: async () => assert.fail("não publica"),
+  })
+  assert.equal(r.ok, false)
+  assert.equal(r.tentativas, 2)
+  assert.ok(!r.ok && r.violacoes.some((v) => v.tipo === "termo_proibido" && v.trecho === "HubSpot"))
+  assert.ok(!r.ok && r.violacoes.some((v) => v.tipo === "sumario_sem_numero"))
 })
 
 test("guarda: R$ fora da ficha ou reformatado", () => {
@@ -222,7 +281,7 @@ test("geração: falha nas duas tentativas não publica", async () => {
 test("geração: repetição não regenera; publica na 1ª e devolve os avisos", async () => {
   const { envelope, avaliacao } = contexto(BLUMEN)
   let chamadas = 0
-  const repetido = textoComAcoes().replace("Texto.", "Fatura R$ 4.000.000,00. Repito: R$ 4.000.000,00. E R$ 4.000.000,00.")
+  const repetido = textoComAcoes().replace("Texto.", "Fatura R$ 4.000.000,00, com 5 vendas mensais, 250 clientes ativos e meta de 25%. Repito: R$ 4.000.000,00. E R$ 4.000.000,00.")
   const r = await gerarPlanoComGuarda({
     submission: BLUMEN, envelope, avaliacao, agora: AGORA,
     gerar: async () => {
@@ -256,7 +315,7 @@ test("geração: bloco ausente → chamada curta só com 7.1-7.6", async () => {
   let pedidoCurto = ""
   const r = await gerarPlanoComGuarda({
     submission: BLUMEN, envelope, avaliacao, agora: AGORA,
-    gerar: async () => ({ text: textoComAcoes(null), tokensUsed: 10 }),
+    gerar: async () => ({ text: textoComAcoes(null).replace("Texto.", "Fatura R$ 4.000.000,00, com 5 vendas mensais, 250 clientes ativos e meta de 25%."), tokensUsed: 10 }),
     extrairAcoes: async (pedido) => {
       pedidoCurto = pedido.user
       return { data: { acoes: ACOES_EXEMPLO }, tokensUsed: 5 }
@@ -290,7 +349,7 @@ test("Àrtevah confirmada com 120 mil: valor editado vira número canônico", ()
   const { ficha } = aplicarEdicaoFicha(envelope.ficha, "faturamentoMensal", 120_000)
   const avaliacao = avaliarFichaApc(ficha, { formType: "apc_servicos" })
   const { fichaPrompt } = buildPlanoApcPrompt(ARTEVAH, { envelope: { ...envelope, ficha }, avaliacao, agora: AGORA })
-  assert.deepEqual(fichaPrompt.numeros.find((n) => n.campo === "faturamentoMensal"), { campo: "faturamentoMensal", rotulo: "Faturamento mensal", valor: "R$ 120.000,00" })
+  assert.deepEqual(fichaPrompt.numeros.find((n) => n.campo === "faturamentoMensal"), { campo: "faturamentoMensal", rotulo: "Faturamento mensal", conta: "faturamento mensal médio da empresa", valor: "R$ 120.000,00" })
   assert.ok(fichaPrompt.derivados.some((d) => d.valor === "R$ 13.333,33"))
   assert.equal(verificarPlanoApc("Fatura R$ 120.000,00 e tem ticket de R$ 13.333,33.", { ficha, avaliacao, anosPermitidos: [2026] }).ok, true)
 })

@@ -126,7 +126,7 @@ beforeEach(() => {
   logs = []
   promptsRedacao = []
   planoSalvo = null
-  respostaOpenAI = () => Response.json({ choices: [{ message: { content: textoComAcoes() }, finish_reason: "stop" }], usage: { total_tokens: 100 } })
+  respostaOpenAI = () => Response.json({ choices: [{ message: { content: textoComAcoes().replace("Texto.", "A empresa fecha 9 vendas por mês, com meta de 20 e 600 clientes ativos." ) }, finish_reason: "stop" }], usage: { total_tokens: 100 } })
   process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon"
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-teste"
