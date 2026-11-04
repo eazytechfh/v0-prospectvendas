@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getFormSubmissionById, recordActivityLog, savePlanoApc, type FormSubmission } from "@/lib/form-submissions"
 import { generateWithOpenAI } from "@/lib/openai"
 import { buildPlanoApcPrompt } from "@/lib/plano-apc-prompt"
+import { getOrCreateFichaApcDetalhado } from "@/lib/plano-apc-extract"
 import { PlanoApcValidationError, validatePlanoApcMarkdown } from "@/lib/plano-apc-edit"
 
 export const runtime = "nodejs"
@@ -44,6 +45,22 @@ export async function POST(
       submissionId: submission.id,
       companyName: submission.company_name,
       formType: submission.form_type,
+    })
+
+    // Entrega 1: cria ou reutiliza a ficha normalizada antes da redação.
+    // A ficha ainda NÃO é enviada ao prompt de redação (Entrega 4).
+    const ficha = await getOrCreateFichaApcDetalhado(submission)
+    await recordActivityLog({
+      action: ficha.origem === "reutilizada" ? "Plano APC: ficha reutilizada" : "Plano APC: ficha extraída",
+      submissionId: submission.id,
+      companyName: submission.company_name,
+      formType: submission.form_type,
+      details: {
+        sourceHash: ficha.envelope.sourceHash,
+        camposPedidosAoLLM: ficha.camposPedidosAoLLM,
+        origensRejeitadas: ficha.origensRejeitadas.map(({ origem, motivo }) => ({ campo: origem.campo, motivo })),
+      },
+      tokensUsed: ficha.tokensUsed,
     })
 
     const { system, user } = buildPlanoApcPrompt(submission)

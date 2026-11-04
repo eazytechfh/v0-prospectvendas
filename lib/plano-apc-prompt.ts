@@ -122,7 +122,7 @@ REGRA DE CORRESPONDÊNCIA 1:1:
 Não use tabelas HTML. Use tabelas Markdown somente na seção 5, nos dois formatos exigidos. Não use blocos de código. Não adicione texto antes do título "# Diagnóstico Comercial" nem depois da última ação do Plano de Ação.`
 }
 
-function formatAnswer(answer: string | string[]) {
+export function formatAnswer(answer: string | string[]) {
   if (Array.isArray(answer)) {
     return answer.length > 0 ? answer.join("; ") : "Não respondido"
   }

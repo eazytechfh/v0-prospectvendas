@@ -1,4 +1,8 @@
+import type { FichaApcEnvelope } from "./plano-apc-types"
+
 export type FormAnswer = {
+  /** Chave do campo no payload do formulário. Ausente nos briefings anteriores a esta versão. */
+  key?: string
   question: string
   answer: string | string[]
 }
@@ -21,6 +25,8 @@ export type FormSubmission = {
   drive_plano_url: string | null
   drive_sync_error: string | null
   drive_synced_at: string | null
+  /** Ficha APC extraída do briefing. Nula nos registros ainda não processados. */
+  plano_apc_ficha: FichaApcEnvelope | null
 }
 
 type SubmissionInput = {
@@ -43,6 +49,9 @@ export type ActivityLogInput = {
   error?: string | null
 }
 
+// TODO(segurança): as policies das migrations liberam select/insert/update/delete para a role anon
+// em form_submissions e activity_logs (inclusive plano_apc_ficha). Tratar em ticket próprio, junto
+// com a autenticação do /interno. Não resolver aqui.
 function getSupabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -173,8 +182,9 @@ export async function recordActivityLog(input: ActivityLogInput) {
 export function buildAnswers(
   payload: Record<string, unknown>,
   fields: ReadonlyArray<readonly [key: string, question: string]>,
-) {
+): FormAnswer[] {
   return fields.map(([key, question]) => ({
+    key,
     question,
     answer: Array.isArray(payload[key])
       ? payload[key].map(String)
@@ -214,7 +224,7 @@ export async function findRecentDuplicate(
 }
 
 const submissionSelectColumns =
-  "id,form_type,company_name,answers,read,webhook_delivered,created_at,plano_apc_markdown,plano_apc_generated_at,plano_apc_downloaded_at,drive_folder_id,drive_briefing_file_id,drive_briefing_url,drive_plano_file_id,drive_plano_url,drive_sync_error,drive_synced_at"
+  "id,form_type,company_name,answers,read,webhook_delivered,created_at,plano_apc_markdown,plano_apc_generated_at,plano_apc_downloaded_at,drive_folder_id,drive_briefing_file_id,drive_briefing_url,drive_plano_file_id,drive_plano_url,drive_sync_error,drive_synced_at,plano_apc_ficha"
 
 export async function getFormSubmissions(options?: {
   formType?: FormSubmission["form_type"]
@@ -283,6 +293,24 @@ export async function savePlanoApc(submissionId: string, markdown: string) {
   }
 
   return generatedAt
+}
+
+export async function savePlanoApcFicha(submissionId: string, envelope: FichaApcEnvelope) {
+  const { url, anonKey } = getSupabaseConfig()
+  const response = await fetch(
+    `${url}/rest/v1/form_submissions?id=eq.${encodeURIComponent(submissionId)}`,
+    {
+      method: "PATCH",
+      headers: supabaseHeaders(anonKey),
+      body: JSON.stringify({ plano_apc_ficha: envelope }),
+      cache: "no-store",
+    },
+  )
+
+  if (!response.ok) {
+    const details = await response.text()
+    throw new Error(`Falha ao salvar a ficha do Plano APC: ${response.status} ${details}`)
+  }
 }
 
 export async function markPlanoApcDownloaded(submissionId: string) {
