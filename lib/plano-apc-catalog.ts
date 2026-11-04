@@ -236,6 +236,23 @@ export function casarPergunta(
   return { status: "casou", entrada: melhor.entrada, score: melhor.score }
 }
 
+/** Mínimo de perguntas do formulário atual reconhecidas para o briefing não ser legado. */
+export const MINIMO_PERGUNTAS_FORMULARIO_ATUAL = 5
+
+/**
+ * Briefing de um formulário anterior ao atual (importação legada, ou estrutura antiga gravada
+ * sob outro form_type). Nele, campo ambíguo é tratado qualitativamente em vez de bloquear.
+ */
+export function formularioLegado(formType: PlanoApcFormType, respostas: readonly FormAnswer[]): boolean {
+  if (respostas.some((resposta) => typeof resposta.key === "string" && resposta.key.length > 0)) return false
+  const atuais = CATALOGO_APC[formType].filter((entrada) => !entrada.chave.startsWith("legado:"))
+  const reconhecidas = respostas.filter((resposta) => {
+    const casamento = casarPergunta(resposta.question ?? "", atuais)
+    return casamento.status === "casou"
+  }).length
+  return reconhecidas < MINIMO_PERGUNTAS_FORMULARIO_ATUAL
+}
+
 // ---------------------------------------------------------------------------
 // Resolução das respostas de um briefing
 // ---------------------------------------------------------------------------
