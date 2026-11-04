@@ -148,6 +148,8 @@ type TokenNumerico = {
   sufixo: string | null
   /** Valor já multiplicado pelo sufixo. */
   valor: number
+  /** Precedido de "-" que não é faixa ("-2", e não "2-3"). */
+  negativo: boolean
   antes: string
   depois: string
 }
@@ -205,6 +207,7 @@ function extrairTokens(texto: string): TokenNumerico[] {
       multiplicador,
       sufixo,
       valor: arredondar(numero.valor * multiplicador, 6),
+      negativo: /(^|[^\da-z])-\s*$/.test(texto.slice(0, inicio)),
       antes: texto.slice(0, inicio),
       depois: sufixoMatch ? depois.slice(sufixoMatch[0].length) : depois,
     })
@@ -282,6 +285,16 @@ export function parseFaturamento(resposta: RespostaBruta, opcoes: { periodoIndef
   const token = tokens[0]
   const valor = arredondar(token.valor, 2)
 
+  if (token.negativo) {
+    return campoAmbiguo(bruto, null, `"-${token.texto}" é negativo; faturamento não pode ser negativo.`)
+  }
+
+  // Em reais, centavos têm 2 dígitos: "650,000" é quase certamente 650 mil, não R$ 650,00.
+  if (!token.sufixo && /^\d{1,3},\d{3}$/.test(token.texto)) {
+    const milhar = arredondar(parseInt(token.texto.replace(",", ""), 10), 2)
+    return campoAmbiguo(bruto, milhar, `"${token.texto}" usa vírgula como separador de milhar; lido como ${formatarBRL(milhar)}.`)
+  }
+
   const periodos = PERIODOS_NAO_MENSAIS.filter((periodo) => periodo.regex.test(texto))
   if (periodos.length > 1) {
     return campoAmbiguo(bruto, null, `A resposta cita mais de um período (${periodos.map((p) => p.rotulo).join(", ")}).`)
@@ -358,6 +371,9 @@ export function parseInteiro(resposta: RespostaBruta): Campo<number> {
 }
 
 function classificarContagem(bruto: string, token: TokenNumerico, texto: string): Campo<number> {
+  if (token.negativo) {
+    return campoAmbiguo(bruto, null, `"-${token.texto}" é negativo; uma contagem não pode ser negativa.`)
+  }
   if (!Number.isInteger(token.valor)) {
     return campoAmbiguo(bruto, null, `"${token.texto}" não é um número inteiro.`)
   }
@@ -494,7 +510,18 @@ export function parseVendasEMeta(resposta: RespostaBruta): { vendas: Campo<numbe
     return campo
   }
 
-  const vendas = atuais.length > 0 ? resolver(atuais, "vendas atuais") : campoAmbiguo<number>(bruto, null, "A resposta não informa as vendas atuais.")
+  // "2 mas o ideal seria pelo menos 4": o único número sem contexto antes da meta é
+  // a leitura mais provável das vendas atuais. Fica como candidato, nunca como alta.
+  const atualPresumido =
+    atuais.length === 0 && metas.length > 0 && semClasse.length === 1 && !semClasse[0].faixa && semClasse[0].inicio < metas[0].inicio
+      ? semClasse[0].valor
+      : null
+  const vendas =
+    atuais.length > 0
+      ? resolver(atuais, "vendas atuais")
+      : atualPresumido !== null
+        ? campoAmbiguo<number>(bruto, atualPresumido, "Número sem indicação de período antes da meta; presumido como vendas atuais.")
+        : campoAmbiguo<number>(bruto, null, "A resposta não informa as vendas atuais.")
   const meta =
     metas.length > 0
       ? resolver(metas, "meta de vendas")
@@ -513,6 +540,9 @@ function numeroSimples(texto: string) {
   const numero = interpretarNumeroBR(texto)
   return numero ? numero.valor : NaN
 }
+
+/** O respondente diz que está chutando ("não sei", "imagino", "acho que"). */
+const MARCADOR_ESTIMATIVA = /\b(nao sei|imagino|acho que|acredit\w*|chut\w*|talvez|suponho|nao tenho certeza|nao medimos|nao temos controle)\b/
 
 export function parseConversao(resposta: RespostaBruta): Campo<number> {
   const bruto = brutoDaResposta(resposta)
@@ -549,6 +579,9 @@ export function parseConversao(resposta: RespostaBruta): Campo<number> {
   if (distintas.length === 1) {
     const [taxa] = distintas
     if (taxa < 0 || taxa > 1) return campoAmbiguo(bruto, taxa, "Taxa de conversão fora da faixa de 0% a 100%.")
+    if (MARCADOR_ESTIMATIVA.test(texto)) {
+      return campoAmbiguo(bruto, taxa, "A própria resposta diz que a taxa é um palpite, não um número medido.")
+    }
     return campoAlta(bruto, taxa)
   }
 
@@ -578,6 +611,8 @@ const DIAS_POR_UNIDADE: [RegExp, number][] = [
   [/^semanas?$/, 7],
   [/^mes$|^meses$/, 30],
   [/^anos?$/, 365],
+  [/^horas?$|^h$/, 1 / 24],
+  [/^minutos?$|^min$/, 1 / 1440],
 ]
 const MARCADOR_CICLO_AMBIGUO = /\b(volume|periodo|varia\w*|depende\w*|sazonal\w*|pico|epoca|temporada)\b/
 const PISTA_CICLO = /\b(demora\w*|leva|levam|levamos|dura|ciclo|fechamento|fechar|assinatura|primeiro contato|em media|media|geralmente|normalmente|aproximadamente|cerca|em torno|costuma)\b/
@@ -597,7 +632,7 @@ export function parseCicloDias(resposta: RespostaBruta): Campo<number> {
 
   const texto = semAcentos(bruto)
   const quantidade = "(\\d+(?:,\\d+)?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|trinta)"
-  const unidade = "(dias|dia|d|semanas|semana|meses|mes|anos|ano)(?![a-z])"
+  const unidade = "(dias|dia|d|semanas|semana|meses|mes|anos|ano|horas|hora|h|minutos|minuto|min)(?![a-z])"
 
   if (new RegExp(`${quantidade}\\s*(?:a|ate|-|–|ou|e)\\s*${quantidade}\\s*${unidade}`).test(texto)) {
     return campoAmbiguo(bruto, null, "A resposta informa uma faixa de duração, não um ciclo médio.")
@@ -624,6 +659,9 @@ export function parseCicloDias(resposta: RespostaBruta): Campo<number> {
   }
 
   const [dias] = distintas
+  if (dias < 1) {
+    return campoAmbiguo(bruto, dias, "Ciclo informado em horas ou minutos: a venda fecha no mesmo dia.")
+  }
   if (MARCADOR_CICLO_AMBIGUO.test(texto)) {
     return campoAmbiguo(bruto, dias, "A resposta não descreve claramente o tempo do ciclo de vendas.")
   }

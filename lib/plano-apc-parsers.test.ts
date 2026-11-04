@@ -289,3 +289,32 @@ test("dissertativo: negativa explícita só é alta onde 'não existe' é respos
   }
   esperado(parseDissertativo("eu apenas", { aceitaNegativa: true }), null, "eu apenas", "ambigua")
 })
+
+// --- Dry-run no banco (35 briefings) --------------------------------------------------------
+
+test("número negativo nunca sai alta", () => {
+  esperado(parseInteiro("-2"), null, null, "ambigua")
+  esperado(parseFaturamento("-30000"), null, null, "ambigua")
+  esperado(parseInteiro("2-3"), null, null, "ambigua")
+})
+
+test("faturamento '650,000' tem candidato 650 mil, não R$ 650", () => {
+  esperado(parseFaturamento("650,000"), null, 650_000, "ambigua")
+})
+
+test("ciclo em minutos ou horas não vira dias", () => {
+  esperado(parseCicloDias("40 minutos no máximo"), null, 0.03, "ambigua")
+  esperado(parseCicloDias("2 horas"), null, 0.08, "ambigua")
+})
+
+test("conversão declarada como palpite não é alta", () => {
+  esperado(parseConversao("não sei responder esse numero, imagino que algo proximo de 30%"), null, 0.3, "ambigua")
+  esperado(parseConversao("30%"), 0.3, null, "alta")
+})
+
+test("vendas: número solto antes da meta vira candidato das vendas atuais", () => {
+  const { vendas, meta } = parseVendasEMeta("2 mas o ideal seria pelo menos 4")
+  esperado(vendas, null, 2, "ambigua")
+  esperado(meta, null, 4, "ambigua")
+  esperado(parseVendasEMeta("0, mas a meta são pelo menos 5 por mês").vendas, null, 0, "ambigua")
+})
