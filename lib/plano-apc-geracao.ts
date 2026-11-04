@@ -13,7 +13,7 @@ import {
   type AcaoApc,
 } from "./plano-apc-calendario"
 import { dataVigente } from "./plano-apc-extract"
-import { verificarPlanoApc, type ViolacaoGuarda } from "./plano-apc-guard"
+import { TIPOS_CORRIGIVEIS, verificarPlanoApc, type ViolacaoGuarda } from "./plano-apc-guard"
 import { inserirIndice, separarParagrafos } from "./plano-apc-indice"
 import type { AvaliacaoFichaApc } from "./plano-apc-metrics"
 import { buildPlanoApcPrompt } from "./plano-apc-prompt"
@@ -74,8 +74,13 @@ export async function gerarPlanoComGuarda(entrada: {
     // Avisos (repetição) não reprovam nem regeneram.
     avisos = guarda.avisos
     if (!guarda.ok) {
-      violacoesAnteriores = guarda.violacoes
-      continue
+      // Só violações de estilo na última tentativa: publica e registra como aviso.
+      const soCorrigiveis = guarda.violacoes.every((v) => TIPOS_CORRIGIVEIS.has(v.tipo))
+      if (!(tentativa === MAX_TENTATIVAS_PLANO && soCorrigiveis)) {
+        violacoesAnteriores = guarda.violacoes
+        continue
+      }
+      avisos = [...guarda.avisos, ...guarda.violacoes]
     }
 
     let acoes = bloco.acoes

@@ -42,11 +42,12 @@ function buildSystemPrompt(segment: SegmentConfig) {
 
 FONTE DE NÚMEROS — REGRA ABSOLUTA:
 - A FICHA VALIDADA (JSON no pedido) é a ÚNICA fonte de números. O briefing serve apenas como contexto qualitativo.
-- Nenhum número pode aparecer no texto se não estiver em "numeros" ou "derivados" da ficha. Isso vale para valores em reais, percentuais, quantidades, prazos em dias e anos.
+- Valores em reais, percentuais e anos só podem vir de "numeros" ou "derivados" da ficha. Quantidades que o cliente escreveu nas respostas do briefing (por exemplo, como a equipe está dividida) podem ser citadas, desde que o texto diga exatamente o que cada número conta.
 - Copie cada valor da ficha EXATAMENTE como está escrito no campo "valor" (ex.: "R$ 120.000,00", "20%"). Proibido arredondar, abreviar ("120 mil", "R$ 120k"), converter ou reformatar.
 - Campo listado em "semCifra" não tem número confirmado: trate o tema de forma qualitativa, SEM CIFRA e sem estimar. Não diga que o dado falta; apenas não o quantifique.
 - Não faça contas. Os únicos resultados de cálculo permitidos são os de "derivados".
-- Nenhum número pode ser repetido mais de duas vezes no relatório inteiro.
+- PROIBIDO trocar número disponível por adjetivo. Se o número está em "numeros" ou "derivados", escreva o número: nunca "ticket médio de alto valor", "base relevante de clientes", "faturamento expressivo", "equipe robusta". Se o número não está disponível, descreva o fato sem adjetivar a grandeza.
+- Cada item de "numeros" tem um campo "conta", que diz o que o número mede. Use o número com esse sentido. Quando dois números falam do mesmo assunto (por exemplo, pessoas em venda ativa na ficha e a divisão da equipe descrita pelo cliente), diga explicitamente o que cada um conta, para que não pareçam contraditórios.
 
 ÂNCORA TEMPORAL:
 - A data de hoje e o ano vigente estão na ficha ("dataReferencia"). Não use nenhum ano além do ano vigente e dos anos listados em "anosPermitidos".
@@ -60,7 +61,7 @@ CONTEÚDO PROIBIDO:
 
 ANTIRREDUNDÂNCIA:
 - A seção 3 diagnostica. A seção 4 assume o diagnóstico como lido e trata só da solução, sem reexplicar o problema. A seção 7 não reexplica problema nem benefício: descreve execução.
-- Nenhum dado da ficha é reafirmado mais de duas vezes no relatório.
+- Não reafirme o mesmo dado em parágrafos seguidos sem acrescentar nada. Isso não autoriza omitir números: o Sumário Executivo declara os números obrigatórios, e cada seção cita o número de que precisa.
 - O Sumário Executivo e a Conclusão não repetem nenhuma frase de outra seção.
 - Cada parágrafo cita um dado da ficha ou descreve uma consequência operacional concreta. Parágrafo que só reafirma o anterior não deve existir: nas seções 3 e 4, o segundo parágrafo acrescenta o que acontece na prática; não reformula o primeiro.
 - Separe parágrafos com uma linha em branco.
@@ -75,7 +76,7 @@ FORMATO DE SAÍDA — Markdown puro, seguindo EXATAMENTE esta estrutura de títu
 # Diagnóstico Comercial — {Nome do(a) ${segment.entityLabelCapitalized}}
 
 ## 1. Sumário Executivo
-(Síntese do momento comercial, da meta, do principal gargalo e da recomendação central.)
+(Síntese do momento comercial, da meta, do principal gargalo e da recomendação central. O Sumário é OBRIGADO a declarar, com o valor escrito exatamente como na ficha, cada item de "sumarioObrigatorio". Campo em "semCifra" fica fora do Sumário: sem cifra e sem substituto vago.)
 
 ## 2. Análise do Cenário Atual de Vendas
 (Modelo comercial atual, equipe, canais de aquisição e capacidade de gestão, com base na ficha e no briefing.)
@@ -190,11 +191,29 @@ export type FichaParaPrompt = {
   empresa: FichaApc["empresa"]
   dataReferencia: { hoje: string; anoVigente: number }
   anosPermitidos: number[]
-  numeros: { campo: CampoFichaApc; rotulo: string; valor: string; anoReferencia?: number }[]
+  numeros: { campo: CampoFichaApc; rotulo: string; conta: string; valor: string; anoReferencia?: number }[]
   derivados: { rotulo: string; valor: string; formula: string }[]
   semCifra: { campo: CampoFichaApc; rotulo: string }[]
   qualitativos: { campo: CampoFichaApc; rotulo: string; texto: string }[]
+  /** Valores que o Sumário Executivo tem que declarar (só os de confiança alta). */
+  sumarioObrigatorio: { campo: CampoFichaApc; rotulo: string; valor: string }[]
 }
+
+/** O que cada número mede, nas palavras da pergunta do formulário. */
+const CONTA_CAMPO: Partial<Record<CampoFichaApc, string>> = {
+  faturamentoMensal: "faturamento mensal médio da empresa",
+  vendasMes: "novas vendas (novos contratos) fechadas por mês hoje",
+  metaVendasMes: "novas vendas por mês que a empresa quer fechar",
+  clientesAtivos: "clientes ativos hoje",
+  colaboradores: "total de colaboradores da empresa",
+  vendedores: "pessoas focadas exclusivamente em venda ativa",
+  conversao: "das propostas enviadas, quantas viram venda",
+  cicloVendasDias: "tempo médio do primeiro contato até o fechamento, em dias",
+  metaCrescimento: "meta de crescimento da receita até o ano de referência",
+}
+
+/** Campos que o Sumário Executivo declara com número quando têm confiança alta. */
+export const CAMPOS_SUMARIO_OBRIGATORIO = ["faturamentoMensal", "vendasMes", "clientesAtivos", "metaCrescimento", "metaVendasMes"] as const satisfies readonly CampoFichaApc[]
 
 /**
  * Projeção da ficha que vai para o prompt. Só leva `valor` de campos com confiança alta,
@@ -209,11 +228,14 @@ export function fichaParaPrompt(ficha: FichaApc, avaliacao: AvaliacaoFichaApc, c
       semCifra.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo] })
     } else if (campo === "metaCrescimento") {
       const meta = c.valor as MetaCrescimentoApc
-      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], valor: `${formatarNumero(meta.pct)}%`, anoReferencia: meta.anoRef })
+      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], conta: CONTA_CAMPO[campo] ?? "", valor: `${formatarNumero(meta.pct)}%`, anoReferencia: meta.anoRef })
     } else {
-      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], valor: formatarValorCampo(campo, c.valor) })
+      numeros.push({ campo, rotulo: ROTULOS_CAMPOS_APC[campo], conta: CONTA_CAMPO[campo] ?? "", valor: formatarValorCampo(campo, c.valor) })
     }
   }
+  const sumarioObrigatorio = numeros
+    .filter((n) => (CAMPOS_SUMARIO_OBRIGATORIO as readonly string[]).includes(n.campo))
+    .map(({ campo, rotulo, valor }) => ({ campo, rotulo, valor }))
 
   const qualitativos: FichaParaPrompt["qualitativos"] = []
   for (const campo of CAMPOS_FICHA_APC) {
@@ -238,6 +260,7 @@ export function fichaParaPrompt(ficha: FichaApc, avaliacao: AvaliacaoFichaApc, c
       .map((derivado) => ({ rotulo: derivado.rotulo, valor: formatarDerivado(derivado), formula: derivado.formula })),
     semCifra,
     qualitativos,
+    sumarioObrigatorio,
   }
 }
 
