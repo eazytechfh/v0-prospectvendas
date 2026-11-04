@@ -84,20 +84,21 @@ export class FichaBloqueadaError extends Error {
   }
 }
 
+/**
+ * O painel não tem autenticação: não há como saber quem confirmou, e um nome escolhido num
+ * seletor seria auditoria de mentira. A confirmação registra a origem e o horário.
+ */
+export const CONFIRMADO_POR_PAINEL = "painel interno"
+
 export function confirmarFicha(
   envelope: FichaApcEnvelope,
   entrada: {
-    confirmadoPor: string
-    equipe: readonly string[]
     alteracoes: readonly AlteracaoConfirmacaoApc[]
     agora: Date
     contexto: ContextoAvaliacaoApc
   },
 ): { envelope: FichaApcEnvelope; avaliacao: AvaliacaoFichaApc } {
-  const confirmadoPor = entrada.confirmadoPor.trim()
-  if (!confirmadoPor || !entrada.equipe.includes(confirmadoPor)) {
-    throw new EdicaoFichaInvalidaError("Selecione quem está confirmando, entre os nomes da equipe.")
-  }
+  const confirmadoPor = CONFIRMADO_POR_PAINEL
   const avaliacao = avaliarFichaApc(envelope.ficha, entrada.contexto)
   if (avaliacao.bloqueado) throw new FichaBloqueadaError(avaliacao)
 
@@ -112,12 +113,4 @@ export function confirmarFicha(
     envelope: { ...envelope, confirmacao: { confirmadoEm: entrada.agora.toISOString(), confirmadoPor, alteracoes } },
     avaliacao,
   }
-}
-
-/** Lista "Nome A,Nome B" da variável EQUIPE_PLANO_APC. */
-export function lerEquipe(valor: string | undefined): string[] {
-  return (valor ?? "")
-    .split(",")
-    .map((nome) => nome.trim())
-    .filter(Boolean)
 }

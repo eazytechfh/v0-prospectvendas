@@ -3,7 +3,6 @@
 import { savePlanoApcFicha, type FormSubmission } from "./form-submissions"
 import { generateStructuredWithOpenAI } from "./openai"
 import { formularioLegado } from "./plano-apc-catalog"
-import { lerEquipe } from "./plano-apc-confirmacao"
 import { getOrCreateFichaApcDetalhado, type DependenciasFichaApc, type ResultadoFichaApc } from "./plano-apc-extract"
 import { isPlanoApcFormType, type FichaApcEnvelope, type PlanoApcFormType } from "./plano-apc-types"
 
@@ -54,10 +53,6 @@ export async function carregarFichaApc(
       ? `A leitura por IA falhou (${falha}). A ficha mostra só o que o catálogo identificou e será gravada quando você editar ou confirmar.`
       : null,
   }
-}
-
-export function equipePlanoApc() {
-  return lerEquipe(process.env.EQUIPE_PLANO_APC)
 }
 
 export function contextoAvaliacao(ficha: Pick<FichaCarregada, "formType" | "legado">) {

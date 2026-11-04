@@ -7,7 +7,7 @@ import {
   campoEditavel,
   confirmarFicha,
 } from "@/lib/plano-apc-confirmacao"
-import { carregarFichaApc, contextoAvaliacao, equipePlanoApc } from "@/lib/plano-apc-ficha-service"
+import { carregarFichaApc, contextoAvaliacao } from "@/lib/plano-apc-ficha-service"
 import { avaliarFichaApc } from "@/lib/plano-apc-metrics"
 import { assertFichaApcEnvelope } from "@/lib/plano-apc-extract"
 import { isPlanoApcFormType, type AlteracaoConfirmacaoApc } from "@/lib/plano-apc-types"
@@ -38,7 +38,7 @@ function log(submission: FormSubmission, action: string, details?: Record<string
   })
 }
 
-/** Abre a tela de confirmação: ficha, avaliação, se é legado e a lista da equipe. */
+/** Abre a tela de confirmação: ficha, avaliação e se é legado. */
 export async function GET(_request: Request, contexto: Contexto) {
   const { submission, erro } = await carregarSubmission(contexto)
   if (erro) return erro
@@ -57,7 +57,6 @@ export async function GET(_request: Request, contexto: Contexto) {
       legado: ficha.legado,
       persistida: ficha.persistida,
       aviso: ficha.aviso,
-      equipe: equipePlanoApc(),
     })
   } catch (error) {
     console.error("Falha ao carregar a ficha APC:", error)
@@ -97,12 +96,10 @@ export async function POST(request: Request, contexto: Contexto) {
   const { submission, erro } = await carregarSubmission(contexto)
   if (erro) return erro
   try {
-    const body = (await request.json().catch(() => null)) as { confirmadoPor?: unknown; alteracoes?: unknown } | null
+    const body = (await request.json().catch(() => null)) as { alteracoes?: unknown } | null
     const alteracoes = Array.isArray(body?.alteracoes) ? (body.alteracoes as AlteracaoConfirmacaoApc[]) : []
     const ficha = await carregarFichaApc(submission)
     const { envelope, avaliacao } = confirmarFicha(ficha.envelope, {
-      confirmadoPor: typeof body?.confirmadoPor === "string" ? body.confirmadoPor : "",
-      equipe: equipePlanoApc(),
       alteracoes,
       agora: new Date(),
       contexto: contextoAvaliacao(ficha),

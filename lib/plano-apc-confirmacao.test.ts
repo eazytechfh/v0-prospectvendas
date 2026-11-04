@@ -10,7 +10,7 @@ import {
   aplicarEdicaoFicha,
   confirmarFicha,
   consolidarAlteracoes,
-  lerEquipe,
+  CONFIRMADO_POR_PAINEL,
 } from "./plano-apc-confirmacao"
 import { montarFichaApc, type FichaApcEnvelope } from "./plano-apc-extract"
 import { avaliarFichaApc } from "./plano-apc-metrics"
@@ -45,7 +45,7 @@ test("Àrtevah bloqueia até o faturamento ser corrigido; depois confirma", () =
   const inicial = envelope()
   assert.equal(avaliarFichaApc(inicial.ficha, { formType: "apc_servicos" }).bloqueado, true)
   assert.throws(
-    () => confirmarFicha(inicial, { confirmadoPor: "Ana", equipe: ["Ana"], alteracoes: [], agora: AGORA, contexto: { formType: "apc_servicos" } }),
+    () => confirmarFicha(inicial, { alteracoes: [], agora: AGORA, contexto: { formType: "apc_servicos" } }),
     FichaBloqueadaError,
   )
 
@@ -56,20 +56,20 @@ test("Àrtevah bloqueia até o faturamento ser corrigido; depois confirma", () =
 
   const confirmado = confirmarFicha(
     { ...inicial, ficha },
-    { confirmadoPor: "Ana", equipe: ["Ana", "Bruno"], alteracoes: [alteracao], agora: AGORA, contexto: { formType: "apc_servicos" } },
+    { alteracoes: [alteracao], agora: AGORA, contexto: { formType: "apc_servicos" } },
   )
-  assert.deepEqual(confirmado.envelope.confirmacao, { confirmadoEm: AGORA.toISOString(), confirmadoPor: "Ana", alteracoes: [alteracao] })
+  assert.deepEqual(confirmado.envelope.confirmacao, { confirmadoEm: AGORA.toISOString(), confirmadoPor: "painel interno", alteracoes: [alteracao] })
   assert.equal(confirmado.avaliacao.derivados.ticketMedio.valor, 13_333.33)
 })
 
-test("confirmadoPor precisa estar na lista da equipe", () => {
+test("confirmação não depende de env nem de nome: sempre 'painel interno' + horário", () => {
+  const anterior = process.env.EQUIPE_PLANO_APC
+  delete process.env.EQUIPE_PLANO_APC
   const { ficha } = aplicarEdicaoFicha(envelope().ficha, "faturamentoMensal", 120_000)
-  for (const nome of ["", "Alguém de fora"]) {
-    assert.throws(
-      () => confirmarFicha({ ...envelope(), ficha }, { confirmadoPor: nome, equipe: ["Ana"], alteracoes: [], agora: AGORA, contexto: { formType: "apc_servicos" } }),
-      EdicaoFichaInvalidaError,
-    )
-  }
+  const { envelope: confirmado } = confirmarFicha({ ...envelope(), ficha }, { alteracoes: [], agora: AGORA, contexto: { formType: "apc_servicos" } })
+  assert.equal(confirmado.confirmacao?.confirmadoPor, CONFIRMADO_POR_PAINEL)
+  assert.equal(confirmado.confirmacao?.confirmadoEm, AGORA.toISOString())
+  if (anterior !== undefined) process.env.EQUIPE_PLANO_APC = anterior
 })
 
 test("edição valida o valor", () => {
@@ -91,11 +91,6 @@ test("alterações do mesmo campo são consolidadas; ida e volta some", () => {
     ]),
     [{ campo: "faturamentoMensal", de: 120, para: 12_000 }],
   )
-})
-
-test("lerEquipe separa por vírgula e ignora vazios", () => {
-  assert.deepEqual(lerEquipe(" Ana , Bruno,,"), ["Ana", "Bruno"])
-  assert.deepEqual(lerEquipe(undefined), [])
 })
 
 // --- Rotas da ficha, com Supabase e OpenAI simulados ----------------------------------------
@@ -125,7 +120,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon"
   process.env.OPENAI_API_KEY = "sk-teste"
-  process.env.EQUIPE_PLANO_APC = "Ana,Bruno"
+  delete process.env.EQUIPE_PLANO_APC // a tela não pode depender dela
   console.log = () => undefined
   console.error = () => undefined
   globalThis.fetch = (async (entrada: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -180,18 +175,18 @@ test("rotas: briefing legado com OpenAI sem crédito abre só com o catálogo e 
 test("rotas: Àrtevah bloqueia, editar grava e desbloqueia, confirmar libera a geração", async () => {
   const aberta = await GET(req("GET"), ctx)
   assert.equal(aberta.status, 200)
-  const corpo = (await aberta.json()) as { persistida: boolean; avaliacao: { bloqueado: boolean }; equipe: string[] }
+  const corpo = (await aberta.json()) as { persistida: boolean; avaliacao: { bloqueado: boolean }; equipe?: unknown }
   assert.equal(chamadasOpenAI, 0, "formulário atual: o catálogo resolve tudo")
   assert.equal(corpo.persistida, true)
   assert.equal(corpo.avaliacao.bloqueado, true)
-  assert.deepEqual(corpo.equipe, ["Ana", "Bruno"])
+  assert.equal(corpo.equipe, undefined, "não há mais lista de equipe")
 
   // A geração recusa sem confirmação.
   const semConfirmar = await gerarPlano(new Request("http://localhost", { method: "POST", body: "{}" }), ctx)
   assert.equal(semConfirmar.status, 409)
 
   // Confirmar com bloqueio aberto é recusado.
-  const bloqueada = await POST(req("POST", { confirmadoPor: "Ana", alteracoes: [] }), ctx)
+  const bloqueada = await POST(req("POST", { alteracoes: [] }), ctx)
   assert.equal(bloqueada.status, 409)
 
   const editada = await PATCH(req("PATCH", { campo: "faturamentoMensal", valor: 120_000 }), ctx)
@@ -201,20 +196,20 @@ test("rotas: Àrtevah bloqueia, editar grava e desbloqueia, confirmar libera a g
   assert.equal(gravado?.ficha.faturamentoMensal.valor, 120_000)
   assert.ok(logs.some((l) => l.action === "Plano APC: campo da ficha editado"))
 
-  const confirmada = await POST(req("POST", { confirmadoPor: "Ana", alteracoes: [alteracao] }), ctx)
+  // Um "confirmadoPor" vindo do cliente é ignorado: não há como verificá-lo sem autenticação.
+  const confirmada = await POST(req("POST", { confirmadoPor: "Qualquer nome", alteracoes: [alteracao] }), ctx)
   assert.equal(confirmada.status, 200)
-  assert.equal(gravado?.confirmacao?.confirmadoPor, "Ana")
+  assert.equal(gravado?.confirmacao?.confirmadoPor, "painel interno")
+  assert.ok(gravado?.confirmacao?.confirmadoEm)
   assert.deepEqual(gravado?.confirmacao?.alteracoes, [alteracao])
   const logConfirmacao = logs.find((l) => l.action === "Plano APC: ficha confirmada")
-  assert.equal((logConfirmacao?.details as { confirmadoPor: string }).confirmadoPor, "Ana")
+  assert.equal((logConfirmacao?.details as { confirmadoPor: string }).confirmadoPor, "painel interno")
 
   // Editar depois de confirmar desfaz a confirmação.
   await PATCH(req("PATCH", { campo: "vendedores", valor: 2 }), ctx)
   assert.equal(gravado?.confirmacao, null)
 })
 
-test("rotas: campo não editável e nome fora da equipe dão 400", async () => {
+test("rotas: campo não editável dá 400", async () => {
   assert.equal((await PATCH(req("PATCH", { campo: "icp", valor: 1 }), ctx)).status, 400)
-  await PATCH(req("PATCH", { campo: "faturamentoMensal", valor: 120_000 }), ctx)
-  assert.equal((await POST(req("POST", { confirmadoPor: "Intruso", alteracoes: [] }), ctx)).status, 400)
 })

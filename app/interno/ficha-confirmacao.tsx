@@ -32,7 +32,6 @@ type RespostaFicha = {
   legado: boolean
   persistida: boolean
   aviso: string | null
-  equipe: string[]
 }
 
 const ROTULO_CONFIANCA = { alta: "Confirmado", ambigua: "Ambíguo", ausente: "Ausente" } as const
@@ -180,7 +179,6 @@ export function FichaConfirmacaoDialog({
   const [erro, setErro] = useState("")
   const [salvandoCampo, setSalvandoCampo] = useState<CampoEditavelApc | null>(null)
   const [alteracoes, setAlteracoes] = useState<AlteracaoConfirmacaoApc[]>([])
-  const [confirmadoPor, setConfirmadoPor] = useState("")
   const [confirmando, setConfirmando] = useState(false)
 
   useEffect(() => {
@@ -244,14 +242,14 @@ export function FichaConfirmacaoDialog({
   }
 
   const confirmarEGerar = async () => {
-    if (!dados || !avaliacao || avaliacao.bloqueado || !confirmadoPor) return
+    if (!dados || !avaliacao || avaliacao.bloqueado) return
     setConfirmando(true)
     setErro("")
     try {
       const response = await fetch(`/api/plano-apc/${submissionId}/ficha`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmadoPor, alteracoes }),
+        body: JSON.stringify({ alteracoes }),
       })
       const corpo = (await response.json().catch(() => ({}))) as { error?: string }
       if (!response.ok) throw new Error(corpo.error || "Não foi possível confirmar a ficha.")
@@ -266,7 +264,6 @@ export function FichaConfirmacaoDialog({
   const bloqueios = avaliacao?.alertas.filter((alerta) => alerta.bloqueante) ?? []
   const avisos = avaliacao?.alertas.filter((alerta) => !alerta.bloqueante) ?? []
   const ocupado = confirmando || gerando || salvandoCampo !== null
-  const semEquipe = dados !== null && dados.equipe.length === 0
 
   return (
     <Dialog open={open} onOpenChange={(aberto) => !aberto && !ocupado && onClose()}>
@@ -367,20 +364,9 @@ export function FichaConfirmacaoDialog({
         </div>
 
         <DialogFooter className="flex-col gap-3 border-t border-slate-800 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="confirmado-por" className="text-xs font-medium uppercase tracking-wide text-slate-400">Confirmado por (obrigatório)</label>
-            <select
-              id="confirmado-por"
-              value={confirmadoPor}
-              onChange={(event) => setConfirmadoPor(event.target.value)}
-              disabled={!dados || semEquipe || ocupado}
-              className="h-9 min-w-56 rounded-md border border-slate-700 bg-slate-950 px-3 text-sm text-white"
-            >
-              <option value="">Selecione</option>
-              {dados?.equipe.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
-            </select>
-            {semEquipe && <p className="text-xs text-amber-300">Nenhum nome configurado. Defina EQUIPE_PLANO_APC no ambiente (nomes separados por vírgula).</p>}
-          </div>
+          <p className="max-w-md text-xs leading-5 text-slate-400">
+            A confirmação fica registrada com data e hora, como feita pelo painel interno.
+          </p>
           <div className="flex flex-col items-end gap-2">
             {erro && <p role="alert" className="max-w-xl text-right text-sm text-red-400">{erro}</p>}
             <div className="flex gap-2">
@@ -390,7 +376,7 @@ export function FichaConfirmacaoDialog({
               <Button
                 type="button"
                 onClick={() => void confirmarEGerar()}
-                disabled={!avaliacao || avaliacao.bloqueado || !confirmadoPor || ocupado}
+                disabled={!avaliacao || avaliacao.bloqueado || ocupado}
                 className="gap-2 bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
               >
                 {confirmando || gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
