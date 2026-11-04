@@ -53,6 +53,16 @@ for (const [formType, fields] of [["apc_servicos", APC_SERVICOS_FIELDS], ["apc_c
   })
 }
 
+test("objeções e gargalo principal exigem 30 caracteres, com texto de ajuda", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const fonte = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8")
+  assert.match(fonte, /const MINIMO_CARACTERES_DIAGNOSTICO = 30\b/)
+  for (const id of ["objecoesClientes", "maiorGargalo"]) {
+    assert.match(fonte, new RegExp(`<LongField id="${id}" minLength=\\{MINIMO_CARACTERES_DIAGNOSTICO\\}`), id)
+  }
+  assert.match(fonte, /mínimo de \{minLength\} caracteres/)
+})
+
 test("máscara não esconde valor implausível: R$ 120,00 continua bloqueando", () => {
   const ficha = montarFichaApc({
     formType: "apc_servicos", companyName: "X", agora: AGORA, origensLLM: [],

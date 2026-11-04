@@ -52,7 +52,8 @@ function LongField({ id, label, example, minLength }: Omit<FieldProps, "required
   )
 }
 
-const MINIMO_CARACTERES_DIAGNOSTICO = 60
+// 30, não mais: quem responde pelo celular desiste diante de um mínimo alto.
+const MINIMO_CARACTERES_DIAGNOSTICO = 30
 
 const canaisOptions = [
   "Indicação",
