@@ -1,0 +1,118 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import test from "node:test"
+import { htmlParaMarkdown } from "./html-para-markdown"
+import { CORES_PDF, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
+import { inserirIndice, montarIndice } from "./plano-apc-indice"
+import { renderPlanoApcPdf } from "./plano-apc-pdf"
+
+// --- Índice dentro do markdown --------------------------------------------------------------
+
+const PLANO = `# Diagnóstico Comercial — Blumen
+
+## 1. Sumário Executivo
+
+Texto.
+
+## 3. Gargalos
+
+### 3.1. Funil sem registro
+
+Texto.
+
+## 8. Execução do Plano
+
+### 8.1. Ações Imediatas`
+
+test("índice: gerado no markdown, logo depois do título, editável como texto", () => {
+  const md = inserirIndice(PLANO)
+  const linhas = md.split("\n")
+  assert.equal(linhas[0], "# Diagnóstico Comercial — Blumen")
+  assert.equal(linhas[2], "## Índice")
+  assert.match(md, /- \*\*1\. Sumário Executivo\*\*\n- \*\*3\. Gargalos\*\*\n- 3\.1\. Funil sem registro\n- \*\*8\. Execução do Plano\*\*\n- 8\.1\. Ações Imediatas/)
+})
+
+test("índice: regenerar não duplica e acompanha títulos editados", () => {
+  const editado = inserirIndice(PLANO).replace("### 3.1. Funil sem registro", "### 3.1. Funil desorganizado")
+  const de_novo = inserirIndice(editado)
+  assert.equal(de_novo.match(/## Índice/g)?.length, 1)
+  assert.match(de_novo, /- 3\.1\. Funil desorganizado/)
+  assert.doesNotMatch(de_novo, /Funil sem registro/)
+  assert.doesNotMatch(montarIndice(de_novo), /Índice\*\*/)
+})
+
+test("PDF: o índice não é mais injetado na renderização", async () => {
+  const fonte = await readFile(path.join(process.cwd(), "lib", "markdown-pdf.tsx"), "utf8")
+  assert.doesNotMatch(fonte, /TableOfContents|tocBlocks/)
+  const blocos = parseMarkdownToPdfBlocks("# Título\n\nTexto")
+  assert.deepEqual(blocos.map((b) => b.type), ["h1", "p"])
+})
+
+// --- Colar com formatação -------------------------------------------------------------------
+
+test("colar: títulos, negrito, itálico, listas e parágrafos", () => {
+  const html = `<meta charset="utf-8"><h2>Plano</h2><p>Texto <strong>forte</strong> e <em>leve</em>.</p>
+    <ul><li>um</li><li><b>dois</b></li></ul><ol><li>primeiro</li><li>segundo</li></ol><h3>Seção</h3><p>Fim&nbsp;&amp; ok</p>`
+  assert.equal(
+    htmlParaMarkdown(html),
+    "## Plano\n\nTexto **forte** e *leve*.\n\n- um\n- **dois**\n\n1. primeiro\n2. segundo\n\n### Seção\n\nFim & ok",
+  )
+})
+
+test("colar: tabela vira tabela markdown que o PDF reconhece", () => {
+  const html = "<table><thead><tr><th>Ação</th><th>Responsável</th></tr></thead><tbody><tr><td>7.1</td><td>Diretor | sócio</td></tr></tbody></table>"
+  const md = htmlParaMarkdown(html)
+  assert.equal(md, "| Ação | Responsável |\n|---|---|\n| 7.1 | Diretor / sócio |")
+  const [tabela] = parseMarkdownToPdfBlocks(md)
+  assert.equal(tabela.type, "table")
+})
+
+test("colar: sanitiza script, style, atributos e tags fora da lista", () => {
+  const html = `<style>p{color:red}</style><script>alert(1)</script><p onclick="x()">Oi <a href="javascript:x">link</a> <img src=x onerror=y> <span>span</span></p>`
+  const md = htmlParaMarkdown(html)
+  assert.equal(md, "Oi link span")
+  assert.doesNotMatch(md, /alert|color|onclick|javascript|<|>/)
+})
+
+test("colar: negrito do Google Docs (span font-weight:700) e wrapper <b> normal", () => {
+  const html = `<b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-weight:700">Meta</span><span style="font-weight:400"> do trimestre</span></p></b>`
+  assert.equal(htmlParaMarkdown(html), "**Meta** do trimestre")
+})
+
+test("colar: br dentro do parágrafo", () => {
+  assert.equal(htmlParaMarkdown("<p>linha 1<br>linha 2</p>"), "linha 1\nlinha 2")
+})
+
+// --- PDF ------------------------------------------------------------------------------------
+
+test("itálico no PDF: *texto* vira run itálico; ** continua negrito", () => {
+  assert.deepEqual(parseInline("a **b** *c* 5 * 3"), [
+    { text: "a ", bold: false },
+    { text: "b", bold: true },
+    { text: " ", bold: false },
+    { text: "c", bold: false, italic: true },
+    { text: " 5 * 3", bold: false },
+  ])
+})
+
+test("cores: constante única, sem hex solto nos estilos", async () => {
+  assert.equal(CORES_PDF.azul, "#1e3a8a")
+  assert.equal(CORES_PDF.mostarda, "#d4a017")
+  for (const arquivo of ["markdown-pdf.tsx", "plano-apc-pdf.tsx"]) {
+    const fonte = await readFile(path.join(process.cwd(), "lib", arquivo), "utf8")
+    const estilos = fonte.slice(fonte.indexOf("StyleSheet.create("))
+    assert.doesNotMatch(estilos, /"#[0-9a-f]{3,6}"/i, arquivo)
+  }
+})
+
+test("PDF renderiza plano com índice, itálico e tabelas da seção 8", async () => {
+  const md = inserirIndice(`${PLANO}\n\nTexto *itálico*.\n\n| Ação | Nov 2026 |\n|---|---|\n| 7.1 | X |`)
+  const pdf = await renderPlanoApcPdf(md, "Blumen")
+  assert.equal(pdf.subarray(0, 4).toString(), "%PDF")
+})
+
+test("form-submissions não imprime mais [DEBUG]", async () => {
+  const fonte = await readFile(path.join(process.cwd(), "lib", "form-submissions.ts"), "utf8")
+  assert.doesNotMatch(fonte, /\[DEBUG\]/)
+})

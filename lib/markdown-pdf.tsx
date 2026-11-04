@@ -1,7 +1,23 @@
 import { StyleSheet, Text, View } from "@react-pdf/renderer"
 import React from "react"
 
-type InlineRun = { text: string; bold: boolean }
+/** Tokens de cor de todo PDF gerado a partir de markdown (plano e tabelas da Entrega 5). */
+export const CORES_PDF = {
+  texto: "#334155",
+  textoForte: "#0f172a",
+  textoPagina: "#1e293b",
+  rodape: "#222222",
+  azul: "#1e3a8a",
+  azulClaro: "#bfdbfe",
+  azulFundo: "#eff6ff",
+  mostarda: "#d4a017",
+  ambar: "#f59e0b",
+  ambarEscuro: "#b45309",
+  branco: "#ffffff",
+  divisor: "#e2e8f0",
+} as const
+
+type InlineRun = { text: string; bold: boolean; italic?: boolean }
 
 type TableCell = { runs: InlineRun[] }
 
@@ -12,9 +28,10 @@ export type PdfBlock =
   | { type: "table"; header: TableCell[]; rows: TableCell[][] }
   | { type: "hr" }
 
-function parseInline(text: string): InlineRun[] {
+export function parseInline(text: string): InlineRun[] {
   const runs: InlineRun[] = []
-  const regex = /\*\*(.+?)\*\*/g
+  // **negrito** ou *itálico* (o itálico vem do colar com formatação no editor).
+  const regex = /\*\*(.+?)\*\*|(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])/g
   let lastIndex = 0
   let match: RegExpExecArray | null
 
@@ -22,7 +39,7 @@ function parseInline(text: string): InlineRun[] {
     if (match.index > lastIndex) {
       runs.push({ text: text.slice(lastIndex, match.index), bold: false })
     }
-    runs.push({ text: match[1], bold: true })
+    runs.push(match[1] !== undefined ? { text: match[1], bold: true } : { text: match[2], bold: false, italic: true })
     lastIndex = regex.lastIndex
   }
   if (lastIndex < text.length) {
@@ -126,116 +143,96 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     fontSize: 20,
     fontWeight: 700,
-    color: "#0f172a",
+    color: CORES_PDF.textoForte,
   },
   h2: {
     marginTop: 18,
     marginBottom: 10,
     paddingBottom: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "#f59e0b",
+    borderBottomColor: CORES_PDF.ambar,
     fontSize: 14,
     fontWeight: 700,
-    color: "#0f172a",
+    color: CORES_PDF.textoForte,
   },
   h3: {
     marginTop: 12,
     marginBottom: 6,
     fontSize: 11.5,
     fontWeight: 700,
-    color: "#b45309",
+    color: CORES_PDF.ambarEscuro,
   },
   h4: {
     marginTop: 10,
     marginBottom: 5,
     fontSize: 10.5,
     fontWeight: 700,
-    color: "#0f172a",
+    color: CORES_PDF.textoForte,
   },
   p: {
     marginBottom: 8,
     fontSize: 9.5,
-    color: "#334155",
+    color: CORES_PDF.texto,
   },
   li: {
     marginBottom: 5,
     marginLeft: 10,
     fontSize: 9.5,
-    color: "#334155",
-  },
-  toc: {
-    marginTop: 4,
-    marginBottom: 18,
-    padding: 12,
-    backgroundColor: "#f8fafc",
-    borderLeftWidth: 3,
-    borderLeftColor: "#f59e0b",
-  },
-  tocTitle: {
-    marginBottom: 8,
-    fontSize: 12,
-    fontWeight: 700,
-    color: "#0f172a",
-  },
-  tocItem: {
-    marginBottom: 3,
-    fontSize: 8.5,
-    color: "#334155",
-  },
-  tocSubItem: {
-    marginLeft: 12,
-    color: "#64748b",
+    color: CORES_PDF.texto,
   },
   // Tabelas: padrão azul com detalhes em mostarda (Entrega 5).
   table: {
     marginTop: 6,
     marginBottom: 12,
     borderTopWidth: 2,
-    borderTopColor: "#d4a017",
+    borderTopColor: CORES_PDF.mostarda,
     borderLeftWidth: 1,
-    borderLeftColor: "#bfdbfe",
+    borderLeftColor: CORES_PDF.azulClaro,
   },
   tableRow: {
     flexDirection: "row",
   },
   tableRowZebra: {
-    backgroundColor: "#eff6ff",
+    backgroundColor: CORES_PDF.azulFundo,
   },
   tableHeaderCell: {
     flex: 1,
     padding: 6,
-    backgroundColor: "#1e3a8a",
+    backgroundColor: CORES_PDF.azul,
     borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderColor: "#1e3a8a",
+    borderColor: CORES_PDF.azul,
     fontSize: 8.5,
     fontWeight: 700,
-    color: "#ffffff",
+    color: CORES_PDF.branco,
   },
   tableCell: {
     flex: 1,
     padding: 6,
     borderRightWidth: 1,
     borderBottomWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: CORES_PDF.azulClaro,
     fontSize: 8.2,
-    color: "#334155",
+    color: CORES_PDF.texto,
   },
   /** Célula "X" do cronograma: etapa ativa. */
   tableCellAtiva: {
-    backgroundColor: "#d4a017",
-    color: "#1e3a8a",
+    backgroundColor: CORES_PDF.mostarda,
+    color: CORES_PDF.azul,
     fontWeight: 700,
     textAlign: "center",
   },
   bold: {
     fontWeight: 700,
-    color: "#0f172a",
+    color: CORES_PDF.textoForte,
+  },
+  italic: {
+    fontStyle: "italic",
   },
   hr: {
     marginVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    borderBottomColor: CORES_PDF.divisor,
   },
 })
 
@@ -243,7 +240,7 @@ function Runs({ runs }: { runs: InlineRun[] }) {
   return (
     <>
       {runs.map((run, index) => (
-        <Text key={index} style={run.bold ? styles.bold : undefined}>
+        <Text key={index} style={run.bold ? styles.bold : run.italic ? styles.italic : undefined}>
           {run.text}
         </Text>
       ))}
@@ -299,26 +296,8 @@ function MarkdownTable({ block }: { block: Extract<PdfBlock, { type: "table" }> 
   )
 }
 
-function TableOfContents({ blocks }: { blocks: PdfBlock[] }) {
-  const headings = blocks.filter(
-    (block): block is PdfBlock & { type: "h2" | "h3"; text: string } =>
-      block.type === "h2" || block.type === "h3",
-  )
-
-  return (
-    <View style={styles.toc}>
-      <Text style={styles.tocTitle} minPresenceAhead={30}>Índice</Text>
-      {headings.map((heading, index) => (
-        <Text key={index} wrap={false} style={[styles.tocItem, heading.type === "h3" ? styles.tocSubItem : {}]}>
-          {heading.text}
-        </Text>
-      ))}
-    </View>
-  )
-}
-
-export function MarkdownPdfBlocks({ blocks, tocBlocks }: { blocks: PdfBlock[]; tocBlocks?: PdfBlock[] }) {
-  const firstTitleIndex = blocks.findIndex((block) => block.type === "h1")
+// Entrega 6: o índice não é mais injetado aqui; ele faz parte do markdown gerado e é editável.
+export function MarkdownPdfBlocks({ blocks }: { blocks: PdfBlock[] }) {
   const presenceAhead = (index: number) => {
     const next = blocks[index + 1]
     const height = next ? compactHeight(next) : 0
@@ -328,10 +307,7 @@ export function MarkdownPdfBlocks({ blocks, tocBlocks }: { blocks: PdfBlock[]; t
     switch (block.type) {
       case "h1":
         return (
-          <View key={index}>
-            <Text style={styles.h1} minPresenceAhead={50}>{block.text}</Text>
-            {index === firstTitleIndex && <TableOfContents blocks={tocBlocks ?? blocks} />}
-          </View>
+          <Text key={index} style={styles.h1} minPresenceAhead={50}>{block.text}</Text>
         )
       case "h2":
         return (

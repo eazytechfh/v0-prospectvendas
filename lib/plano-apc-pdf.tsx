@@ -2,7 +2,7 @@ import { Document, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } f
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import React from "react"
-import { MarkdownPdfBlocks, parseMarkdownToPdfBlocks } from "@/lib/markdown-pdf"
+import { CORES_PDF, MarkdownPdfBlocks, parseMarkdownToPdfBlocks } from "@/lib/markdown-pdf"
 
 const styles = StyleSheet.create({
   page: {
@@ -12,7 +12,7 @@ const styles = StyleSheet.create({
     paddingLeft: 42,
     fontFamily: "Helvetica",
     fontSize: 9.5,
-    color: "#1e293b",
+    color: CORES_PDF.textoPagina,
   },
   logo: {
     position: "absolute",
@@ -27,12 +27,12 @@ const styles = StyleSheet.create({
     right: 42,
     bottom: 30,
     left: 42,
-    color: "#222222",
+    color: CORES_PDF.rodape,
     fontSize: 6.8,
     textAlign: "left",
   },
   footerLink: {
-    color: "#222222",
+    color: CORES_PDF.rodape,
     textDecoration: "underline",
   },
   pageNumber: {
@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
     right: 42,
     bottom: 16,
     fontSize: 7,
-    color: "#222222",
+    color: CORES_PDF.rodape,
     textAlign: "right",
   },
 })

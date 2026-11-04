@@ -56,11 +56,6 @@ function getSupabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
-  console.log("[DEBUG] NEXT_PUBLIC_SUPABASE_URL:", JSON.stringify(url))
-  console.log("[DEBUG] NEXT_PUBLIC_SUPABASE_ANON_KEY:", JSON.stringify(anonKey ? "***presente***" : anonKey))
-  console.log("[DEBUG] cwd:", process.cwd())
-  console.log("[DEBUG] NODE_ENV:", process.env.NODE_ENV)
-
   if (!url || !anonKey) {
     throw new Error("Supabase não configurado")
   }

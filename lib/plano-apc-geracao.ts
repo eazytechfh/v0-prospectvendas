@@ -14,6 +14,7 @@ import {
 } from "./plano-apc-calendario"
 import { dataVigente } from "./plano-apc-extract"
 import { verificarPlanoApc, type ViolacaoGuarda } from "./plano-apc-guard"
+import { inserirIndice } from "./plano-apc-indice"
 import type { AvaliacaoFichaApc } from "./plano-apc-metrics"
 import { buildPlanoApcPrompt } from "./plano-apc-prompt"
 import type { FichaApcEnvelope } from "./plano-apc-types"
@@ -92,7 +93,8 @@ export async function gerarPlanoComGuarda(entrada: {
     const secao8 = montarSecaoExecucao(acoes, { titulos: titulosDasAcoes(texto), anoVigente, mesVigente })
     return {
       ok: true,
-      markdown: `${texto}\n\n${secao8}\n`,
+      // Entrega 6: o índice é gerado aqui, dentro do markdown, e fica editável.
+      markdown: `${inserirIndice(`${texto}\n\n${secao8}`)}\n`,
       tokensUsed,
       tentativas: tentativa,
       violacoesPrimeiraTentativa: primeira,

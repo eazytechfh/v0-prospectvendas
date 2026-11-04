@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react"
 import { createBrowserClient } from "@supabase/ssr"
 import {
   ArrowRight,
@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { FormSubmission } from "@/lib/form-submissions"
 import { cn } from "@/lib/utils"
+import { htmlParaMarkdown } from "@/lib/html-para-markdown"
 import { FichaConfirmacaoDialog } from "./ficha-confirmacao"
 
 type Block = "servicos" | "contabilidade" | "diretoria" | "equipe_comercial" | "logs"
@@ -285,6 +286,24 @@ function SubmissionDetail({
     } finally {
       setIsGeneratingPlano(false)
     }
+  }
+
+  // Entrega 6: colar preservando formatação. Com text/html, sanitiza e converte para
+  // markdown; sem text/html, o colar padrão do navegador segue igual.
+  const colarComFormatacao = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const html = event.clipboardData.getData("text/html")
+    if (!html) return
+    const markdown = htmlParaMarkdown(html)
+    if (!markdown) return
+    event.preventDefault()
+    const campo = event.currentTarget
+    const inicio = campo.selectionStart
+    const fim = campo.selectionEnd
+    const novo = `${planoDraft.slice(0, inicio)}${markdown}${planoDraft.slice(fim)}`
+    setPlanoDraft(novo)
+    requestAnimationFrame(() => {
+      campo.selectionStart = campo.selectionEnd = inicio + markdown.length
+    })
   }
 
   const openPlanoEditor = () => {
@@ -564,6 +583,7 @@ function SubmissionDetail({
               <Textarea
                 value={planoDraft}
                 onChange={(event) => setPlanoDraft(event.target.value)}
+                onPaste={colarComFormatacao}
                 disabled={isSavingPlano}
                 aria-label="Conteúdo do Plano da IA"
                 className="min-h-0 flex-1 resize-none border-slate-600 bg-slate-950 font-mono text-sm leading-6 text-white placeholder:text-slate-500 focus-visible:border-cyan-400 focus-visible:ring-cyan-400/30"
