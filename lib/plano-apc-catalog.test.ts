@@ -92,8 +92,7 @@ test("briefing novo resolve pela chave, mesmo se a pergunta mudar de texto", () 
 
 test("briefing histórico sem key resolve pela pergunta", () => {
   // Briefing histórico tem as perguntas do formulário da época (antes da Entrega 7).
-  const novas = new Set(["novasVendasMensaisAtual", "novasVendasMensaisMeta", "metaCrescimentoPercentual", "metaCrescimentoAno", "taxaConversaoPercentual", "cicloVendasDias"])
-  const daEpoca = [...APC_SERVICOS_FIELDS.filter(([chave]) => !novas.has(chave)), ...APC_SERVICOS_FIELDS_ANTERIORES]
+  const daEpoca = APC_SERVICOS_FIELDS
   const respostas = daEpoca.map(([, question]) => ({ question, answer: "x y z" }))
   const resolvidas = resolverRespostas("apc_servicos", respostas)
   for (const resolvida of resolvidas.values()) assert.equal(resolvida.via, "pergunta")
@@ -105,8 +104,8 @@ test("briefing histórico sem key resolve pela pergunta", () => {
 })
 
 test("perguntas antiga e nova de vendas não se confundem", () => {
-  const [, antiga] = APC_SERVICOS_FIELDS_ANTERIORES.find(([chave]) => chave === "novasVendasMensais")!
-  const [, nova] = APC_SERVICOS_FIELDS.find(([chave]) => chave === "novasVendasMensaisAtual")!
+  const [, antiga] = APC_SERVICOS_FIELDS.find(([chave]) => chave === "novasVendasMensais")!
+  const [, nova] = APC_SERVICOS_FIELDS_ANTERIORES.find(([chave]) => chave === "novasVendasMensaisAtual")!
   assert.deepEqual([...resolverRespostas("apc_servicos", [{ question: antiga, answer: "9" }]).keys()], ["vendasEMeta"])
   assert.deepEqual([...resolverRespostas("apc_servicos", [{ question: nova, answer: "9" }]).keys()], ["vendasMes"])
 })

@@ -34,7 +34,7 @@ const SEGMENT_CONFIG: Record<PlanoApcFormType, SegmentConfig> = {
 /** Ferramentas e termos que nunca podem aparecer no plano (a guarda usa a mesma lista). */
 export const TERMOS_PROIBIDOS_PLANO_APC = [
   "HubSpot", "RD Station", "Pipedrive", "Bitrix", "Kommo", "Agendor", "Ploomes", "Monday", "Trello",
-  "Notion", "Zapier", "Meta Ads", "Google Ads", "CRM gratuito", "tráfego pago",
+  "Notion", "Zapier", "Meta Ads", "Google Ads", "CRM gratuito", "tráfego pago", "Bling", "ChatGPT",
 ] as const
 
 function buildSystemPrompt(segment: SegmentConfig) {

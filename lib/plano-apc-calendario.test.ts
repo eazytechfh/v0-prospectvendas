@@ -58,7 +58,7 @@ test("seções 7.1-7.6 e títulos para a chamada curta", () => {
 
 test("seção 8: 8.1 só prioridade 4, cronograma com X, 8.4 decrescente, legenda", () => {
   const secao = montarSecaoExecucao(ACOES_EXEMPLO, { titulos: titulosDasAcoes(textoComAcoes()), anoVigente: 2026, mesVigente: 11 })
-  const ordem = ["## 8. Execução do Plano", "### 8.1. Ações Imediatas", "### 8.2. Cronograma", "### 8.3. Responsabilidades", "### 8.4. Prioridades", "### Legenda"]
+  const ordem = ["## 8. Metas e Prioridades de Controle", "### 8.1. Ações Imediatas", "### 8.2. Cronograma de Ações", "### 8.3. Responsabilidades", "### 8.4. Prioridades", "### Legenda de Prioridade"]
   let ultimo = -1
   for (const titulo of ordem) {
     const posicao = secao.indexOf(titulo)

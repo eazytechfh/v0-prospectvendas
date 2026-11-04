@@ -56,7 +56,7 @@ export type ResultadoGuarda = { ok: boolean; violacoes: ViolacaoGuarda[]; avisos
  * "Orçamento" fica de fora: em vendas é a proposta enviada ao cliente ("30% dos orçamentos
  * viram venda", "área de orçamento" na Blumen). "Orçamento de R$ X" já cai na regra do R$.
  */
-const TERMO_INVESTIMENTO = /\b(investimentos?|investir|aportes?|mensalidades?|verbas?)\b/i
+const TERMO_INVESTIMENTO = /\b(investimentos?|investir|aportes?|mensalidades?|verbas?|pre[çc]os?|custos?|custar)\b/i
 /** Verba ou orçamento de mídia/anúncios bloqueia mesmo sem número. */
 const VERBA_MIDIA = /\b(?:verbas?|or[çc]amentos?)\s+(?:de|para|em|com)\s+(?:m[íi]dia|an[úu]ncios?|tr[áa]fego|publicidade|marketing|impulsionamento)/i
 const NUMERO_DE_DINHEIRO = /R\$\s?\d|\b\d+(?:[.,]\d+)?\s*(?:%|por cento|mil\b|milh)/i

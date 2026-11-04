@@ -13,13 +13,11 @@ export const APC_SERVICOS_FIELDS = [
   ["linkedin", "Link do LinkedIn (Se tiver)"],
   ["instagram", "Arroba do Instagram"],
   ["faturamentoMensal", "Qual é o seu faturamento mensal atual? (Considere a média dos últimos 3 meses)"],
-  ["novasVendasMensaisAtual", "Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente?"],
-  ["novasVendasMensaisMeta", "Quantas novas vendas por mês vocês gostariam de fechar?"],
+  ["novasVendasMensais", "Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente, e quantas vocês gostariam de fechar?"],
   ["clientesAtivos", "Quantos clientes ativos a empresa possui atualmente?"],
   ["totalColaboradores", "Qual o número total de colaboradores na empresa hoje?"],
   ["equipeVendaAtiva", "Desse total, qual o número de pessoas focadas exclusivamente em vendas (venda ativa)?"],
-  ["metaCrescimentoPercentual", "1.1. Qual é a meta de crescimento de receita, em percentual?"],
-  ["metaCrescimentoAno", "Até que ano essa meta de crescimento deve ser atingida?"],
+  ["metaCrescimentoReceita", "1.1. Qual é a meta de crescimento de receita para este ano e para os próximos 3 anos?"],
   ["visaoLongoPrazo", "1.2. Qual é a visão de longo prazo para a empresa? Como vocês enxergam o negócio no futuro?"],
   ["alinhamentoComercial", "1.3. Como o setor comercial se alinha e contribui com essa visão geral da empresa hoje?"],
   ["clienteIdeal", "2.1. Como vocês descrevem o cliente ideal da empresa hoje (ICP - Perfil de Cliente Ideal)?"],
@@ -29,10 +27,10 @@ export const APC_SERVICOS_FIELDS = [
   ["objecoesClientes", "2.5. Quando um cliente está pensando em contratar vocês, quais são as principais objeções e desculpas que ele dá para não fechar?"],
   ["tratamentoObjecoes", "2.6. Como a sua equipe lida com essas objeções no dia a dia?"],
   ["canaisAquisicao", "3.1. De onde vem a maioria dos seus clientes hoje? (Selecione as opções)"],
-  ["taxaConversaoPercentual", "3.2. Qual é a sua taxa de conversão média, em percentual (das propostas enviadas, quantas viram vendas)?"],
+  ["taxaConversao", "3.2. Qual é a sua taxa de conversão média? De cada 10 propostas que vocês enviam, quantas viram vendas de fato?"],
   ["processoIntegrado", "3.3. O setor comercial segue um processo estruturado e tem integração com os esforços de marketing e operações?"],
   ["descricaoIntegracao", "Como funciona essa integração?"],
-  ["cicloVendasDias", "3.4. Qual é o tempo médio do seu Ciclo de Vendas, em dias (do primeiro contato com o cliente até a assinatura do contrato/pagamento)?"],
+  ["cicloVendas", "3.4. Qual é o tempo médio do seu Ciclo de Vendas (quanto tempo leva entre o primeiro contato com o cliente até a assinatura do contrato/pagamento)?"],
   ["estruturaEquipeComercial", "4.1. Como a sua equipe comercial está dividida hoje? Quais são as funções?"],
   ["remuneracaoVariavel", "4.2. Existe um modelo de remuneração variável ou comissões? Se sim, como funciona de forma resumida?"],
   ["treinamentoVendedores", "4.3. Como vocês treinam os vendedores novos e como atualizam os vendedores antigos?"],
@@ -85,13 +83,15 @@ export const APC_CONTABILIDADE_FIELDS = [
   ["campanhasPagas", "Você faz algum tipo de campanha paga de aquisição? Se sim, quais? (Selecione as opções)"],
 ] as const
 
-// Campos que saíram dos formulários (Entrega 7). Não são enviados pelas rotas, mas o catálogo
-// da ficha continua reconhecendo essas chaves e perguntas nos briefings antigos.
+// Formatos anteriores continuam reconhecidos pelo catálogo para preservar briefings salvos.
+// Serviços voltou às perguntas originais; os campos estruturados não são mais exibidos.
 export const APC_SERVICOS_FIELDS_ANTERIORES = [
-  ["novasVendasMensais", "Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente, e quantas vocês gostariam de fechar?"],
-  ["metaCrescimentoReceita", "1.1. Qual é a meta de crescimento de receita para este ano e para os próximos 3 anos?"],
-  ["taxaConversao", "3.2. Qual é a sua taxa de conversão média? De cada 10 propostas que vocês enviam, quantas viram vendas de fato?"],
-  ["cicloVendas", "3.4. Qual é o tempo médio do seu Ciclo de Vendas (quanto tempo leva entre o primeiro contato com o cliente até a assinatura do contrato/pagamento)?"],
+  ["novasVendasMensaisAtual", "Quantas novas vendas (novos contratos) a empresa fecha, em média, por mês atualmente?"],
+  ["novasVendasMensaisMeta", "Quantas novas vendas por mês vocês gostariam de fechar?"],
+  ["metaCrescimentoPercentual", "1.1. Qual é a meta de crescimento de receita, em percentual?"],
+  ["metaCrescimentoAno", "Até que ano essa meta de crescimento deve ser atingida?"],
+  ["taxaConversaoPercentual", "3.2. Qual é a sua taxa de conversão média, em percentual (das propostas enviadas, quantas viram vendas)?"],
+  ["cicloVendasDias", "3.4. Qual é o tempo médio do seu Ciclo de Vendas, em dias (do primeiro contato com o cliente até a assinatura do contrato/pagamento)?"],
 ] as const
 
 export const APC_CONTABILIDADE_FIELDS_ANTERIORES = [

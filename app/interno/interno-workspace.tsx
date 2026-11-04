@@ -30,6 +30,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { FormSubmission } from "@/lib/form-submissions"
 import { cn } from "@/lib/utils"
 import { htmlParaMarkdown } from "@/lib/html-para-markdown"
+import { prepararPlanoParaEdicao } from "@/lib/plano-apc-indice"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -315,7 +316,7 @@ function SubmissionDetail({
 
   const openPlanoEditor = () => {
     if (!submission?.plano_apc_markdown) return
-    setPlanoDraft(submission.plano_apc_markdown)
+    setPlanoDraft(prepararPlanoParaEdicao(submission.plano_apc_markdown))
     setPlanoEditError("")
     setShowPlanoEditor(true)
   }
@@ -425,7 +426,7 @@ function SubmissionDetail({
                   <Button asChild className="gap-2 bg-amber-500 text-slate-950 hover:bg-amber-400">
                     <a href={`/api/pdf/${submission.id}`} download>
                       <Download className="h-4 w-4" />
-                      Baixar PDF
+                      Baixar briefing preenchido
                     </a>
                   </Button>
                   {(submission.form_type === "apc_servicos" || submission.form_type === "apc_contabilidade") && (
@@ -446,7 +447,7 @@ function SubmissionDetail({
                         <Button asChild className="gap-2 bg-emerald-500 text-slate-950 hover:bg-emerald-400">
                           <a href={`/api/plano-apc/${submission.id}/pdf`} download>
                             <Sparkles className="h-4 w-4" />
-                            Baixar PDF do Plano
+                            Baixar diagnóstico e plano de ação
                           </a>
                         </Button>
                         <Button
@@ -486,7 +487,7 @@ function SubmissionDetail({
                     ) : (
                       <Button
                         type="button"
-                        onClick={() => void generatePlanoApc()}
+                        onClick={() => void generatePlanoApc(true)}
                         disabled={isGeneratingPlano}
                         className="gap-2 bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-70"
                       >
@@ -498,7 +499,7 @@ function SubmissionDetail({
                         ) : (
                           <>
                             <Sparkles className="h-4 w-4" />
-                            Gerar Plano APC
+                            Gerar diagnóstico e plano de ação
                           </>
                         )}
                       </Button>
@@ -515,6 +516,12 @@ function SubmissionDetail({
                   </Button>
                 </div>
               </div>
+              {(submission.form_type === "apc_servicos" || submission.form_type === "apc_contabilidade") && (
+                <p className="mt-3 text-sm text-slate-300">
+                  O briefing contém as respostas do formulário. O diagnóstico e plano de ação incluem a análise,
+                  as ações recomendadas, o cronograma de 5 meses, as responsabilidades e as prioridades.
+                </p>
+              )}
               {isGeneratingPlano && (
                 <p className="mt-3 text-sm text-emerald-400">
                   Gerando o Plano APC com a OpenAI. Isso pode levar alguns minutos, não feche esta janela.
@@ -579,8 +586,9 @@ function SubmissionDetail({
           <DialogHeader>
             <DialogTitle className="text-white">Editar Plano da IA</DialogTitle>
             <DialogDescription className="leading-6 text-slate-300">
-              Edite o conteúdo que será usado no PDF verde de {submission ? companyName(submission) : "esta empresa"}.
-              Títulos Markdown começam com #, ## ou ###.
+              Edite o índice, o sumário e todos os blocos do relatório de {submission ? companyName(submission) : "esta empresa"}.
+              Ao colar do Word ou Google Docs, títulos, listas, tabelas, negrito e itálico são convertidos para o formato do plano.
+              Confira o resultado na prévia do PDF, no padrão azul e dourado.
             </DialogDescription>
           </DialogHeader>
 

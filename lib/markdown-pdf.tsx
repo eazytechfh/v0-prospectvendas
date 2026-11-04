@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     backgroundColor: CORES_PDF.azulFundo,
   },
   tableHeaderCell: {
-    flex: 1,
+    minWidth: 0,
     padding: 6,
     backgroundColor: CORES_PDF.azul,
     borderRightWidth: 1,
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     color: CORES_PDF.branco,
   },
   tableCell: {
-    flex: 1,
+    minWidth: 0,
     padding: 6,
     borderRightWidth: 1,
     borderBottomWidth: 1,
@@ -287,30 +287,37 @@ function compactHeight(block: PdfBlock): number {
 const COMPACT_HEIGHT = 300
 
 function MarkdownTable({ block }: { block: Extract<PdfBlock, { type: "table" }> }) {
+  const cabecalhos = block.header.map((cell) => cell.runs.map((run) => run.text).join("").trim())
+  // A descrição da ação precisa de mais espaço que os meses, níveis e tipos.
+  const pesos = cabecalhos.map((titulo) => {
+    if (titulo === "Ação" || titulo === "Orientação") return 4
+    if (titulo === "Responsável" || titulo === "Classificação") return 2
+    return 1
+  })
+  const total = pesos.reduce((soma, peso) => soma + peso, 0)
+  const largura = (indice: number) => ({ width: `${pesos[indice] / total * 100}%` as `${number}%` })
   return (
     <View style={styles.table}>
       <View style={styles.tableRow} wrap={false} minPresenceAhead={40}>
         {block.header.map((cell, cellIndex) => (
-          <Text key={cellIndex} style={styles.tableHeaderCell}>
-            <Runs runs={cell.runs} />
-          </Text>
+          <View key={cellIndex} style={[styles.tableHeaderCell, largura(cellIndex)]}>
+            <Text><Runs runs={cell.runs} /></Text>
+          </View>
         ))}
       </View>
       {block.rows.map((row, rowIndex) => (
         <View
           key={rowIndex}
           style={rowIndex % 2 === 1 ? [styles.tableRow, styles.tableRowZebra] : styles.tableRow}
-          wrap={row.some((cell) =>
-            cell.runs.reduce((total, run) => total + run.text.length, 0) > 900 / block.header.length
-          )}
+          wrap={false}
         >
           {block.header.map((_, cellIndex) => {
             const runs = row[cellIndex]?.runs ?? [{ text: "", bold: false }]
             const ativa = runs.map((run) => run.text).join("").trim() === "X"
             return (
-              <Text key={cellIndex} style={ativa ? [styles.tableCell, styles.tableCellAtiva] : styles.tableCell} orphans={3} widows={3}>
-                <Runs runs={runs} />
-              </Text>
+              <View key={cellIndex} style={[styles.tableCell, largura(cellIndex), ...(ativa ? [styles.tableCellAtiva] : [])]}>
+                <Text orphans={3} widows={3}><Runs runs={runs} /></Text>
+              </View>
             )
           })}
         </View>
@@ -345,8 +352,10 @@ function TableOfContents({ headings }: { headings: (PdfBlock & { type: "h2" | "h
 
 // Entrega 6: planos novos trazem o índice no markdown (editável). Planos antigos não têm;
 // para eles o índice é injetado no render, como antes. Nunca os dois: evita índice duplicado.
-export function MarkdownPdfBlocks({ blocks }: { blocks: PdfBlock[] }) {
-  const indice = indiceInjetado(blocks)
+export function BlocosMarkdownPdf({ blocks, indiceDoDocumento }: {
+  blocks: PdfBlock[]; indiceDoDocumento?: ReturnType<typeof indiceInjetado>
+}) {
+  const indice = indiceDoDocumento === undefined ? indiceInjetado(blocks) : indiceDoDocumento
   const firstTitleIndex = blocks.findIndex((block) => block.type === "h1")
   const presenceAhead = (index: number) => {
     const next = blocks[index + 1]
@@ -435,4 +444,49 @@ export function MarkdownPdfBlocks({ blocks }: { blocks: PdfBlock[] }) {
       {group.blocks.map((block, offset) => renderBlock(block, group.start + offset))}
     </View>
   ) : renderBlock(group.blocks[0], group.start))}</>
+}
+
+/** Uma etapa vai do título numerado (3.1, 4.1, 7.1, 8.1...) até o próximo título de seção. */
+export function agruparEtapasPdf(blocks: PdfBlock[]) {
+  const grupos: { inicio: number; etapa: boolean; blocks: PdfBlock[] }[] = []
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]
+    const etapa = block.type === "h3" && /^\d+\.\d+\b/.test(block.text)
+    if (etapa) {
+      let fim = i + 1
+      while (fim < blocks.length && !["h1", "h2", "h3"].includes(blocks[fim].type)) fim += 1
+      grupos.push({ inicio: i, etapa: true, blocks: blocks.slice(i, fim) })
+      i = fim - 1
+    } else {
+      const anterior = grupos[grupos.length - 1]
+      if (anterior && !anterior.etapa) anterior.blocks.push(block)
+      else grupos.push({ inicio: i, etapa: false, blocks: [block] })
+    }
+  }
+  return grupos
+}
+
+export type MedidasEtapasPdf = Record<number, number>
+
+/** Mantém a etapa inteira; se exceder uma página vazia, reduz sua escala sem cortar texto. */
+export function MarkdownPdfBlocks({ blocks, alturas = {}, alturaUtil = Infinity }: {
+  blocks: PdfBlock[]; alturas?: MedidasEtapasPdf; alturaUtil?: number
+}) {
+  // O índice é decidido sobre o documento inteiro, não sobre cada etapa isolada.
+  const indice = indiceInjetado(blocks)
+  return <>{agruparEtapasPdf(blocks).map((grupo) => {
+    if (!grupo.etapa) return <BlocosMarkdownPdf key={grupo.inicio} blocks={grupo.blocks} indiceDoDocumento={indice} />
+    const altura = alturas[grupo.inicio]
+    const escala = altura && altura > alturaUtil ? alturaUtil / altura : 1
+    const conteudo = <BlocosMarkdownPdf blocks={grupo.blocks} indiceDoDocumento={indice} />
+    return <View key={grupo.inicio} id={`apc-etapa-${grupo.inicio}`} wrap={false}
+      style={escala < 1 ? { height: altura * escala } : undefined}>
+      <View style={escala < 1 ? {
+        position: "absolute", top: 0, left: 0, width: "100%",
+        transform: `scale(${escala})`, transformOrigin: "top left",
+      } : undefined}>
+        {conteudo}
+      </View>
+    </View>
+  })}</>
 }

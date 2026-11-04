@@ -55,15 +55,30 @@ anon" (de `20260805130000` e `20260805180000`) e os grants revogados. Instruçõ
 
 **Editor e PDF**
 - Índice gerado dentro do markdown (editável). Planos antigos, sem índice, recebem o índice
-  injetado no PDF como antes, sem duplicar.
+  injetado no PDF como antes, sem duplicar. Ao abrir o editor, o índice dos planos antigos
+  passa a integrar o texto editável; índices já personalizados são preservados.
 - Colar do Word ou Google Docs preserva títulos, negrito, itálico, listas e tabelas (HTML
   sanitizado).
+- Seção final alinhada ao modelo solicitado: Metas e Prioridades de Controle, Ações Imediatas,
+  Cronograma de Ações (cinco meses), Responsabilidades, Prioridades e Legenda de Prioridade.
+  Apenas a estrutura foi aproveitada; nenhum nome, treinamento ou conteúdo do modelo externo.
+- Tabelas com colunas proporcionais ao conteúdo e linhas mantidas juntas na paginação,
+  preservando azul e mostarda. Texto do editor atualizado para descrever esse padrão.
+- Cada etapa numerada (3.x, 4.x, 7.x e 8.x) fica inteira na mesma folha: título, parágrafos,
+  impacto, listas e tabelas. A renderização mede a altura real de cada etapa; blocos que
+  excedam a área útil de uma folha recebem escala proporcional. O conteúdo não é truncado.
+  Conferência local dos PDFs de Blumen e Àrtevah: 22 etapas por empresa com início e fim
+  na mesma folha. Basta baixar novamente o PDF salvo; não precisa regerar pela OpenAI.
+- Bloqueio ampliado para Bling e ChatGPT, citados no PDF antigo, e para preços e custos
+  associados a valores monetários ou percentuais.
 
 **Formulários de captação** (sem migração de dados; briefings antigos continuam legíveis)
-- Faturamento com máscara BRL; vendas atuais e meta em dois campos; meta de crescimento com
-  percentual e ano; conversão em %; ciclo em dias; campos numéricos com `type=number`.
-- Contabilidade ganhou conversão, ciclo e meta de crescimento.
-- Objeções e gargalo principal: mínimo de 30 caracteres.
+- APC Serviços restaurado às perguntas e exemplos originais aprovados nos prints: vendas
+  atuais e meta na mesma resposta; crescimento em texto livre; conversão e ciclo em texto
+  livre; faturamento sem máscara monetária. Removido o mínimo adicional de 30 caracteres.
+- A lista usada pela rota de envio acompanha as chaves originais. O catálogo continua lendo
+  também briefings já salvos com os campos estruturados, sem migração ou perda de respostas.
+- Contabilidade mantém os campos estruturados; os prints desta revisão são do APC Serviços.
 
 **Segurança, etapa 1**
 - O navegador não escreve mais no Supabase. Escritas pelas rotas `app/api/interno/*` com a
@@ -89,7 +104,10 @@ anon" (de `20260805130000` e `20260805180000`) e os grants revogados. Instruçõ
 
 ## Testes
 
-- `npm test`: 182 testes passando. `npx tsc --noEmit`: sem erros.
+- `npm test`: 187 testes passando. `npx tsc --noEmit`: sem erros.
+- Amostra `validacao-plano-apc/artevah-layout-atual.pdf`: renderizada localmente a partir do
+  markdown já validado, com títulos e tabelas atualizados, sem nova chamada ao modelo nem
+  escrita no banco. Não representa uma nova geração de conteúdo pela OpenAI.
 - Validação real da Blumen em 04/11/2026, sem escrita no banco: 2 tentativas, 19.577 tokens,
   58,3 s. Sumário com R$ 4.000.000,00, 5 vendas/mês, 250 clientes ativos e meta de 25% até 2027;
   ticket derivado de R$ 800.000,00. Sem ferramenta proibida nem valor de investimento.

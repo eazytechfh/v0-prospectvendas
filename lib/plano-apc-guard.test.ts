@@ -239,6 +239,14 @@ test("guarda: blacklist, sem acento e sem diferenciar caixa", () => {
   assert.deepEqual(r.violacoes.map((v) => v.trecho).sort(), ["CRM gratuito", "Meta Ads", "Pipedrive", "tráfego pago"])
 })
 
+test("guarda: ferramentas citadas no PDF antigo e preços percentuais são barrados", () => {
+  const ferramentas = guardaBlumen("Use Bling e ChatGPT no processo comercial.")
+  assert.deepEqual(ferramentas.violacoes.map((v) => v.trecho).sort(), ["Bling", "ChatGPT"])
+  for (const texto of ["O preço da implantação será 10% da receita.", "O sistema custa R$ 990,00.", "O custo mensal será de 5 mil."]) {
+    assert.ok(guardaBlumen(texto).violacoes.some((v) => v.tipo === "investimento" || v.tipo === "valor_reais"), texto)
+  }
+})
+
 // --- Regeneração ------------------------------------------------------------------------------
 
 test("geração: falha na 1ª, regenera citando as violações e passa na 2ª", async () => {
@@ -306,7 +314,7 @@ test("geração: bloco vira seção 8, sai do texto, e o cronograma começa em N
   assert.ok(r.ok)
   assert.doesNotMatch(r.markdown, /ACOES_APC/)
   assert.match(r.markdown, /\| Ação \| Nov 2026 \| Dez 2026 \| Jan 2027 \| Fev 2027 \| Mar 2027 \|/)
-  assert.match(r.markdown, /### Legenda\n\n\| Nível[\s\S]*Prioridade máxima, ação imediata\. \|\n$/)
+  assert.match(r.markdown, /### Legenda de Prioridade\n\n\| Nível[\s\S]*Prioridade máxima, ação imediata\. \|\n$/)
   assert.equal(r.acoesRecuperadas, null)
 })
 

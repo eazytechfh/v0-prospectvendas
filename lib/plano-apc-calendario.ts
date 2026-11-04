@@ -171,12 +171,12 @@ export function montarSecaoExecucao(acoes: readonly AcaoApc[], contexto: { titul
   const porPrioridade = [...acoes].sort((a, b) => b.prioridade - a.prioridade || a.acao - b.acao)
 
   const partes = [
-    "## 8. Execução do Plano",
+    "## 8. Metas e Prioridades de Controle",
     "### 8.1. Ações Imediatas",
     imediatas.length > 0
       ? tabela(["Ação", "Tipo", "Responsável", "Início"], imediatas.map((a) => [nome(a), a.tipo, a.responsavel, etapas[a.etapaInicio - 1]]))
       : "Nenhuma ação foi classificada com prioridade 4 (Não tolerável).",
-    "### 8.2. Cronograma",
+    "### 8.2. Cronograma de Ações",
     tabela(
       ["Ação", ...etapas],
       ordenadas.map((a) => [nome(a), ...etapas.map((_, i) => (i + 1 >= a.etapaInicio && i + 1 < a.etapaInicio + a.duracaoEtapas ? "X" : ""))]),
@@ -185,7 +185,7 @@ export function montarSecaoExecucao(acoes: readonly AcaoApc[], contexto: { titul
     tabela(["Ação", "Responsável", "Tipo"], ordenadas.map((a) => [nome(a), a.responsavel, a.tipo])),
     "### 8.4. Prioridades",
     tabela(["Prioridade", "Ação", "Tipo", "Responsável"], porPrioridade.map((a) => [`${a.prioridade} — ${LEGENDA_PRIORIDADES_APC[a.prioridade].nome}`, nome(a), a.tipo, a.responsavel])),
-    "### Legenda",
+    "### Legenda de Prioridade",
     tabela(
       ["Nível", "Classificação", "Orientação"],
       ([1, 2, 3, 4] as const).map((nivel) => [String(nivel), LEGENDA_PRIORIDADES_APC[nivel].nome, LEGENDA_PRIORIDADES_APC[nivel].orientacao]),

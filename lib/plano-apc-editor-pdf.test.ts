@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import test from "node:test"
 import { htmlParaMarkdown } from "./html-para-markdown"
-import { CORES_PDF, indiceInjetado, markdownTemIndice, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
-import { inserirIndice, montarIndice, separarParagrafos } from "./plano-apc-indice"
+import { CORES_PDF, agruparEtapasPdf, indiceInjetado, markdownTemIndice, parseInline, parseMarkdownToPdfBlocks } from "./markdown-pdf"
+import { inserirIndice, montarIndice, prepararPlanoParaEdicao, separarParagrafos } from "./plano-apc-indice"
 import { renderPlanoApcPdf } from "./plano-apc-pdf"
 
 // --- Índice dentro do markdown --------------------------------------------------------------
@@ -44,6 +44,15 @@ test("índice: regenerar não duplica e acompanha títulos editados", () => {
 
 // Plano gerado antes da Entrega 6: sem "## Índice" no markdown.
 const PLANO_ANTIGO = PLANO
+
+test("editor: plano antigo ganha índice editável e índice personalizado é preservado", () => {
+  const editavel = prepararPlanoParaEdicao(PLANO_ANTIGO)
+  assert.match(editavel, /## Índice\n/)
+  assert.equal(indiceInjetado(parseMarkdownToPdfBlocks(editavel)), null)
+  const personalizado = editavel.replace("- **1. Sumário Executivo**", "- **Resumo editado pela equipe**")
+  assert.equal(prepararPlanoParaEdicao(personalizado), personalizado)
+  assert.equal(prepararPlanoParaEdicao(personalizado.replace("## Índice", "## ÍNDICE")), personalizado.replace("## Índice", "## ÍNDICE"))
+})
 
 test("PDF, plano antigo sem índice: o índice é injetado no render (fallback)", async () => {
   const blocos = parseMarkdownToPdfBlocks(PLANO_ANTIGO)
@@ -130,6 +139,41 @@ test("colar: br dentro do parágrafo", () => {
 })
 
 // --- PDF ------------------------------------------------------------------------------------
+
+test("paginação: mantém título, dois parágrafos e impacto na mesma etapa", () => {
+  const blocos = parseMarkdownToPdfBlocks(`## 4. Oportunidades
+
+Introdução.
+
+### 4.1. Estruturar Prospecção Focada no ICP
+
+Situação e mudança proposta.
+
+Consequência operacional da mudança.
+
+**Impacto Esperado:** Mais propostas qualificadas.
+
+### 4.2. Implementar Processo Comercial
+
+Outra etapa.
+
+## 5. SWOT
+
+Texto da próxima seção.`)
+  const grupos = agruparEtapasPdf(blocos)
+  const etapas = grupos.filter((g) => g.etapa)
+  assert.equal(etapas.length, 2)
+  assert.deepEqual(etapas[0].blocks.map((b) => b.type), ["h3", "p", "p", "p"])
+  assert.deepEqual(etapas[1].blocks.map((b) => b.type), ["h3", "p"])
+  assert.deepEqual(grupos.flatMap((g) => g.blocks), blocos, "nenhum conteúdo é perdido ou reordenado")
+})
+
+test("paginação: etapa maior que uma folha é redimensionada em vez de repartida", async () => {
+  const markdown = `## Índice\n\n### 7.1. Ação extensa\n\n${Array.from({ length: 45 }, (_, i) => `Parágrafo ${i + 1}. ${"Executar e acompanhar a ação comercial com a equipe. ".repeat(5)}`).join("\n\n")}`
+  const pdf = await renderPlanoApcPdf(markdown, "Teste de paginação")
+  const paginas = pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []
+  assert.equal(paginas.length, 2, "índice na primeira folha e etapa completa na segunda")
+})
 
 test("itálico no PDF: *texto* vira run itálico; ** continua negrito", () => {
   assert.deepEqual(parseInline("a **b** *c* 5 * 3"), [

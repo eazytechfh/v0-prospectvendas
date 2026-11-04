@@ -3,6 +3,11 @@
 
 export const TITULO_INDICE = "## Índice"
 
+/** Expõe o índice dos planos antigos no editor sem sobrescrever um índice já editado. */
+export function prepararPlanoParaEdicao(markdown: string): string {
+  return /^##\s+índice\s*$/im.test(markdown) ? markdown : inserirIndice(markdown)
+}
+
 /** Linha estrutural: título, item de lista, linha de tabela ou comentário. */
 function linhaEstrutural(linha: string) {
   return /^\s*(#{1,6}\s|[-*]\s|\d+\.\s|\||<!--)/.test(linha)

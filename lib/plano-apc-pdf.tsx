@@ -2,7 +2,24 @@ import { Document, Image, Link, Page, StyleSheet, Text, View, renderToBuffer } f
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import React from "react"
-import { CORES_PDF, MarkdownPdfBlocks, parseMarkdownToPdfBlocks } from "@/lib/markdown-pdf"
+import { CORES_PDF, BlocosMarkdownPdf, MarkdownPdfBlocks, agruparEtapasPdf, parseMarkdownToPdfBlocks, type MedidasEtapasPdf } from "@/lib/markdown-pdf"
+
+// A4: 841,89 pontos, descontando cabeçalho e rodapé. A folga evita arredondamentos na quebra.
+const ALTURA_UTIL_ETAPA = 841.89 - 94 - 82 - 4
+
+type NoLayoutPdf = { props?: { id?: string }; box?: { height?: number }; children?: NoLayoutPdf[] }
+
+/** A versão instalada do react-pdf entrega as medidas reais no callback onRender. */
+function coletarAlturas(info: unknown, alturas: MedidasEtapasPdf) {
+  const raiz = (info as { _INTERNAL__LAYOUT__DATA_?: NoLayoutPdf })._INTERNAL__LAYOUT__DATA_
+  const visitar = (no: NoLayoutPdf) => {
+    const indice = no.props?.id?.match(/^apc-etapa-(\d+)$/)?.[1]
+    if (indice !== undefined && typeof no.box?.height === "number") alturas[Number(indice)] = no.box.height
+    no.children?.forEach(visitar)
+  }
+  if (!raiz) throw new Error("Não foi possível medir as etapas para paginar o PDF.")
+  visitar(raiz)
+}
 
 const styles = StyleSheet.create({
   page: {
@@ -48,13 +65,27 @@ const styles = StyleSheet.create({
 export async function renderPlanoApcPdf(markdown: string, companyName: string | null) {
   const blocks = parseMarkdownToPdfBlocks(markdown)
   const logo = await readFile(path.join(process.cwd(), "public", "logo-prospect-vendas-preto.png"))
+  const alturas: MedidasEtapasPdf = {}
+  const etapas = agruparEtapasPdf(blocks).filter((grupo) => grupo.etapa)
+  if (etapas.length) {
+    // Mede cada etapa sem quebra, com a mesma largura e fonte do PDF final.
+    await renderToBuffer(
+      <Document onRender={(info) => coletarAlturas(info, alturas)}>
+        {etapas.map((grupo) => <Page key={grupo.inicio} size={[595.28, 14400]} style={styles.page} wrap={false}>
+          <View id={`apc-etapa-${grupo.inicio}`}>
+            <BlocosMarkdownPdf blocks={grupo.blocks} indiceDoDocumento={null} />
+          </View>
+        </Page>)}
+      </Document>,
+    )
+  }
 
   return renderToBuffer(
     <Document title={`Plano APC - ${companyName || "Empresa"}`}>
       <Page size="A4" style={styles.page} wrap>
         <Image style={styles.logo} src={{ data: logo, format: "png" }} fixed />
 
-        <MarkdownPdfBlocks blocks={blocks} />
+        <MarkdownPdfBlocks blocks={blocks} alturas={alturas} alturaUtil={ALTURA_UTIL_ETAPA} />
 
         <View style={styles.footer} fixed>
           <Text>Prospect Vendas | Mentoria, Sistemas e Treinamentos</Text>
